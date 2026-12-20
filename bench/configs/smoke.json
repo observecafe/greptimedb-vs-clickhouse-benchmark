@@ -1,0 +1,43 @@
+{
+  "name": "smoke",
+  "greptime": {
+    "http": "http://localhost:4000",
+    "db": "public"
+  },
+  "table": "avalanche_counter_metric_0_0_0_total",
+  "workload": {
+    "pods": 250,
+    "pods_per_service": 25,
+    "series_per_pod": 1000,
+    "metrics": 1,
+    "label_keys": 20,
+    "interval_s": 15
+  },
+  "ingest": {
+    "path": "remote_write",
+    "binary": "./bin/datagen",
+    "duration_s": 600,
+    "workers": 6,
+    "batch_bytes": 4194304,
+    "physical_table": "greptime_physical_table",
+    "otlp_physical_table": "metrics_otlp",
+    "remote_write_url": "http://localhost:4000/v1/prometheus/write?db=public&physical_table=greptime_physical_table"
+  },
+  "queries": {
+    "apis": ["sql", "promql"],
+    "timeout_s": 120,
+    "repeat": 2,
+    "ranges": [
+      { "name": "6h", "lookback_s": 21600, "step_s": 300 },
+      { "name": "1h", "lookback_s": 3600, "step_s": 60 }
+    ],
+    "concurrency": [
+      { "query": "q1", "scope_series": 1000, "copies": 1, "rounds": 3 },
+      { "query": "q1", "scope_series": 1000, "copies": 8, "rounds": 3 },
+      { "query": "q1", "scope_series": 1000, "copies": 32, "rounds": 3 },
+      { "query": "q1", "scope_series": 1000, "copies": 128, "rounds": 3 },
+      { "query": "q1", "scope_series": 250000, "copies": 1, "rounds": 3 },
+      { "query": "q1", "scope_series": 250000, "copies": 4, "rounds": 3 }
+    ]
+  }
+}

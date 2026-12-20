@@ -1,0 +1,39 @@
+name: greptimedb-high-cardinality-bench
+
+# Single-node GreptimeDB plus the optional OpenTelemetry Collector used for the
+# "paper parity" ingest path (scrape -> OTLP/HTTP -> GreptimeDB).
+#
+# The load generator itself runs on the host (see ../datagen), because a
+# benchmark harness should not compete with the database for the same CPUs.
+
+services:
+  greptimedb:
+    image: ${GREPTIME_IMAGE:-greptime/greptimedb:v1.3.3}
+    container_name: ghc-greptimedb
+    command: ["standalone", "start", "-c", "/etc/greptime/standalone.toml"]
+    ports:
+      - "4000:4000"   # HTTP API (SQL, PromQL, remote write, line protocol)
+      - "4001:4001"   # gRPC
+      - "4002:4002"   # MySQL protocol
+    volumes:
+      - ${DATA_DIR:-./data}:/data/greptimedb
+      - ./standalone.toml:/etc/greptime/standalone.toml:ro
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+  # Path B: OpenTelemetry Collector with the Prometheus receiver, exactly the
+  # role the article's collectors played. Scrapes the generator's /metrics
+  # endpoint on the host and forwards OTLP/HTTP (gzip) to GreptimeDB.
+  otel-collector:
+    image: ${OTELCOL_IMAGE:-otel/opentelemetry-collector-contrib:0.140.0}
+    container_name: ghc-otelcol
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - greptimedb
+    profiles: ["otlp"]

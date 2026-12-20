@@ -1,0 +1,6 @@
+bin/
+docker/data/
+*.log
+!results/*/ingest.log
+__pycache__/
+.DS_Store

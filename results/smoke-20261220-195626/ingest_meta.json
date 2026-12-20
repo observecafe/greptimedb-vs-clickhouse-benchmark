@@ -1,0 +1,13 @@
+{
+  "config": "smoke",
+  "series": 250000,
+  "target_samples_per_s": 16666.666666666668,
+  "interval_s": 15,
+  "duration_s": 600,
+  "started_at": 1797767788.4897122,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797768390.541533,
+  "elapsed_s": 602.0518207550049,
+  "exit_code": 0
+}
