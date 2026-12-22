@@ -1,0 +1,13 @@
+{
+  "config": "tier-1m-1.4b2-narthex",
+  "series": 1000000,
+  "target_samples_per_s": 66666.66666666667,
+  "interval_s": 15,
+  "duration_s": 3600,
+  "started_at": 1797944737.710796,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797948339.755069,
+  "elapsed_s": 3602.0442728996277,
+  "exit_code": 0
+}

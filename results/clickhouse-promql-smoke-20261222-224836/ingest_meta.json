@@ -1,0 +1,14 @@
+{
+  "config": "promql-smoke",
+  "backend": "clickhouse",
+  "series": 2000,
+  "target_samples_per_s": 133.33333333333334,
+  "interval_s": 15,
+  "duration_s": 180,
+  "started_at": 1797950917.0705569,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797951099.1208231,
+  "elapsed_s": 182.05026626586914,
+  "exit_code": 0
+}

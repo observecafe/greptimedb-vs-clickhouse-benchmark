@@ -1,0 +1,47 @@
+{
+  "name": "tier-1m-1.4-narthex",
+  "greptime": {
+    "http": "http://localhost:4000",
+    "db": "narthex_bench"
+  },
+  "table": "avalanche_counter_metric_0_0_0_total",
+  "container": "ghc-greptimedb",
+  "data_home": "docker/data-1.4-narthex2",
+  "workload": {
+    "pods": 100,
+    "pods_per_service": 25,
+    "series_per_pod": 1000,
+    "metrics": 10,
+    "label_keys": 20,
+    "interval_s": 15
+  },
+  "ingest": {
+    "path": "remote_write",
+    "binary": "./bin/datagen",
+    "duration_s": 3600,
+    "workers": 12,
+    "batch_bytes": 4194304,
+    "physical_table": "narthex_metrics",
+    "sst_format": "narthex",
+    "otlp_physical_table": "metrics_otlp",
+    "remote_write_url": "http://localhost:4000/v1/prometheus/write?db=narthex_bench&physical_table=narthex_metrics"
+  },
+  "queries": {
+    "apis": ["sql", "promql", "promql_native"],
+    "params": { "experimental_narthex": "true" },
+    "timeout_s": 300,
+    "repeat": 3,
+    "ranges": [
+      { "name": "6h", "lookback_s": 21600, "step_s": 300 },
+      { "name": "1h", "lookback_s": 3600, "step_s": 60 }
+    ],
+    "concurrency": [
+      { "query": "q1", "scope_series": 1000, "copies": 1, "rounds": 5 },
+      { "query": "q1", "scope_series": 1000, "copies": 8, "rounds": 5 },
+      { "query": "q1", "scope_series": 1000, "copies": 32, "rounds": 5 },
+      { "query": "q1", "scope_series": 1000, "copies": 128, "rounds": 5 },
+      { "query": "q1", "scope_series": 250000, "copies": 1, "rounds": 5 },
+      { "query": "q1", "scope_series": 250000, "copies": 4, "rounds": 5 }
+    ]
+  }
+}

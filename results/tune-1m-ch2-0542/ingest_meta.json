@@ -1,0 +1,14 @@
+{
+  "config": "tune-1m",
+  "backend": "clickhouse",
+  "series": 1000000,
+  "target_samples_per_s": 50000.0,
+  "interval_s": 20,
+  "duration_s": 1800,
+  "started_at": 1797975735.0837271,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797977537.159529,
+  "elapsed_s": 1802.0758018493652,
+  "exit_code": 0
+}

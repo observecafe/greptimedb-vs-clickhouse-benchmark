@@ -1,0 +1,73 @@
+{
+  "name": "promql-1m",
+  "table": "avalanche_counter_metric_0_0_0_total",
+  "workload": {
+    "pods": 100,
+    "pods_per_service": 25,
+    "series_per_pod": 1000,
+    "metrics": 10,
+    "label_keys": 20,
+    "interval_s": 15
+  },
+  "backends": [
+    {
+      "name": "greptime",
+      "type": "greptime",
+      "http": "http://localhost:4000",
+      "db": "narthex_bench",
+      "container": "ghc-greptimedb",
+      "data_home": "/Users/observecafe/Doubao/chats/2026-12-20/new-chat-3/greptimedb-high-cardinality-bench/docker/data-1.4b2-narthex2",
+      "anchor_epoch": 1797948330,
+      "ingest": {
+        "binary": "./bin/datagen",
+        "duration_s": 3600,
+        "workers": 12,
+        "batch_bytes": 4194304,
+        "physical_table": "narthex_metrics",
+        "sst_format": "narthex",
+        "count_slice_s": 300,
+        "remote_write_url": "http://localhost:4000/v1/prometheus/write?db=narthex_bench&physical_table=narthex_metrics"
+      }
+    },
+    {
+      "name": "clickhouse",
+      "type": "clickhouse",
+      "http": "http://localhost:8123",
+      "db": "prometheus",
+      "table": "metrics",
+      "container": "ghc-clickhouse",
+      "data_home": "/Users/observecafe/Doubao/chats/2026-12-20/new-chat-3/greptimedb-high-cardinality-bench/docker/data-clickhouse-promql1m",
+      "anchor_epoch": 1797956145,
+      "ingest": {
+        "binary": "./bin/datagen",
+        "duration_s": 3600,
+        "workers": 16,
+        "batch_bytes": 4194304,
+        "remote_write_url": "http://localhost:8123/prometheus/api/v1/write"
+      }
+    }
+  ],
+  "queries": {
+    "apis": ["promql"],
+    "static": true,
+    "params": { "experimental_narthex": "true" },
+    "timeout_s": 300,
+    "repeat": 3,
+    "ranges": [
+      { "name": "45m", "lookback_s": 2700, "step_s": 60, "window_s": 60,
+        "lookback_override": { "greptime": 2200 } },
+      { "name": "5m", "lookback_s": 300, "step_s": 15, "window_s": 60,
+        "lookback_override": { "greptime": 240 } }
+    ],
+    "concurrency_lookback_s": 1800,
+    "concurrency_lookback_override": { "greptime": 1470 },
+    "concurrency": [
+      { "query": "q1", "scope_series": 1000, "copies": 1, "rounds": 5 },
+      { "query": "q1", "scope_series": 1000, "copies": 8, "rounds": 5 },
+      { "query": "q1", "scope_series": 1000, "copies": 32, "rounds": 5 },
+      { "query": "q1", "scope_series": 1000, "copies": 128, "rounds": 5 },
+      { "query": "q1", "scope_series": 250000, "copies": 1, "rounds": 5 },
+      { "query": "q1", "scope_series": 250000, "copies": 4, "rounds": 5 }
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+# 第 4 轮：按 r0–r3 的缓存命中率重分配内存，并打开索引子缓存
+#
+# 前三轮证明了"整体放大缓存"的收益边界，这一轮只做定向调整：
+#   * page  4G -> 6G   （SST row group 页，扫描路径的唯一硬缓存）
+#   * vector 1G -> 2G  （Arrow array，PromQL 聚合要按列取数）
+#   * sst_meta 1G -> 2G（90M 样本 × 1M 序列的 SST 元数据量大）
+#   * 新增 prefilter_result_cache_size（PromQL matcher 预过滤结果）
+#   * 新增 [region_engine.mito.index] 子缓存（索引元数据/内容/查询结果）
+#   * range_result / selector_result 保持原值：PromQL range 查询并不复用
+#     这两个缓存（它们服务 last_value 与 flat range scan 复用场景）
+#
+# 内存预算：RAM 缓存合计约 13 GB，宿主 32 GB，写入期实测峰值仅 5.1 GB，
+# 查询期不再有写入，留足余量给 scan_memory_limit。
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+[query]
+memory_pool_size = "0"
+
+[[region_engine]]
+[region_engine.mito]
+# ---- 本轮改动 ----
+page_cache_size = "6GB"
+vector_cache_size = "2GB"
+sst_meta_cache_size = "2GB"
+prefilter_result_cache_size = "512MB"
+# ---- 前三轮保留 ----
+num_workers = 16
+scan_memory_limit = "12GB"
+scan_memory_mode = "basic"
+write_cache_size = "8GB"
+range_result_cache_size = "1GB"
+selector_result_cache_size = "512MB"
+manifest_cache_size = "256MB"
+index_cache_percent = 30
+max_background_flushes = 2
+max_background_compactions = 2
+max_background_purges = 2
+global_write_buffer_size = "4GB"
+global_write_buffer_reject_size = "8GB"
+preload_index_cache = true
+min_compaction_interval = "10m"
+
+[region_engine.mito.inverted_index]
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"
+
+[region_engine.mito.index]
+metadata_cache_size = "256MB"
+content_cache_size = "1GB"
+result_cache_size = "512MB"

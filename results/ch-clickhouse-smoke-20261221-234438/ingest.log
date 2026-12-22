@@ -1,0 +1,23 @@
+2026/12/21 23:44:38 series space: 20 pods x 1000 series/pod x 10 metrics = 200000 active series
+2026/12/21 23:44:38 target: 200000 series / 15s = 13333 samples/s
+2026/12/21 23:44:38 clickhouse: 6 workers, 1 endpoint(s), batch 4194304 bytes
+2026/12/21 23:44:38 series distributed over 6 shards
+2026/12/21 23:44:43 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/21 23:44:48 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/21 23:44:53 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/21 23:44:58 committed=200000 window=40000/s cum=10000/s failed=0 inflight=0
+2026/12/21 23:45:03 committed=200000 window=0/s cum=8000/s failed=0 inflight=0
+2026/12/21 23:45:08 committed=200000 window=0/s cum=6666/s failed=0 inflight=0
+2026/12/21 23:45:13 committed=400000 window=40000/s cum=11428/s failed=0 inflight=0
+2026/12/21 23:45:18 committed=400000 window=0/s cum=10000/s failed=0 inflight=0
+2026/12/21 23:45:23 committed=400000 window=0/s cum=8889/s failed=0 inflight=0
+2026/12/21 23:45:28 committed=600000 window=40000/s cum=12000/s failed=0 inflight=0
+2026/12/21 23:45:33 committed=600000 window=0/s cum=10909/s failed=0 inflight=0
+2026/12/21 23:45:38 committed=600000 window=0/s cum=10000/s failed=0 inflight=0
+2026/12/21 23:45:43 committed=800000 window=39999/s cum=12308/s failed=0 inflight=0
+2026/12/21 23:45:48 committed=800000 window=0/s cum=11428/s failed=0 inflight=0
+2026/12/21 23:45:53 committed=800000 window=0/s cum=10667/s failed=0 inflight=0
+2026/12/21 23:45:58 committed=1000000 window=40000/s cum=12500/s failed=0 inflight=0
+2026/12/21 23:46:03 committed=1000000 window=0/s cum=11765/s failed=0 inflight=0
+2026/12/21 23:46:08 committed=1000000 window=0/s cum=11111/s failed=0 inflight=0
+2026/12/21 23:46:10 done: attempted=1200000 committed=1200000 failed_req=0

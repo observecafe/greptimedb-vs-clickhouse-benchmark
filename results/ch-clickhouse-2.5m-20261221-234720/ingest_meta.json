@@ -1,0 +1,10 @@
+{
+  "config": "clickhouse-2.5m",
+  "series": 2500000,
+  "target_samples_per_s": 166666.66666666666,
+  "interval_s": 15,
+  "duration_s": 3600,
+  "started_at": 1797868040.994436,
+  "path": "clickhouse",
+  "state": "running"
+}

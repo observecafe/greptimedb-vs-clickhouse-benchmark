@@ -1,0 +1,13 @@
+{
+  "config": "tier-2.5m",
+  "series": 2500000,
+  "target_samples_per_s": 166666.66666666666,
+  "interval_s": 15,
+  "duration_s": 3600,
+  "started_at": 1797779919.2041512,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797783521.2560508,
+  "elapsed_s": 3602.0518996715546,
+  "exit_code": 0
+}

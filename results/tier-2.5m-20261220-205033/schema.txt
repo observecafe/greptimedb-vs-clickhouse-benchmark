@@ -1,0 +1,4 @@
+[schema] greptime_physical_table ready in 33 ms
+greptime_physical_table
+[schema] metrics_otlp ready in 12 ms
+metrics_otlp

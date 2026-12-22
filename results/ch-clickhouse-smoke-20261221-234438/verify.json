@@ -1,0 +1,27 @@
+{
+  "table": "metrics",
+  "engine": "clickhouse",
+  "samples_expected_by_wall_clock": 1227105,
+  "samples_generator_attempted": 1200000,
+  "samples_generator_committed": 1200000,
+  "samples_in_database": 1200000,
+  "count_method": "full count (MergeTree part metadata)",
+  "completeness_vs_committed": 1.0,
+  "disk_bytes": {
+    "data": 6258469,
+    "wal": 0,
+    "logs": 0,
+    "metadata": 0,
+    "_total": 6258469
+  },
+  "bytes_per_sample": 5.215390833333333,
+  "bytes_per_sample_total_on_disk": 5.215390833333333,
+  "bytes_per_series": 31.292345,
+  "wal_bytes": 0,
+  "series": 200000,
+  "target_samples_per_s": 13333.333333333334,
+  "achieved_samples_per_s": 13038.817885643488,
+  "optimize_final": true,
+  "active_parts": 1,
+  "uncompressed_bytes": 73381274
+}

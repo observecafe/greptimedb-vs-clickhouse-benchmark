@@ -1,0 +1,13 @@
+2026/12/22 09:03:54 series space: 100 pods x 1000 series/pod x 10 metrics = 1000000 active series
+2026/12/22 09:03:54 target: 1000000 series / 15s = 66666 samples/s
+2026/12/22 09:03:54 remote_write: 12 workers, 1 endpoint(s), batch 4194304 bytes
+2026/12/22 09:03:54 series distributed over 12 shards
+2026/12/22 09:03:59 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 09:04:04 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 09:04:09 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 09:04:14 committed=1000000 window=199999/s cum=49998/s failed=0 inflight=0
+2026/12/22 09:04:19 committed=1000000 window=0/s cum=39999/s failed=0 inflight=0
+2026/12/22 09:04:24 committed=1000000 window=0/s cum=33333/s failed=0 inflight=0
+2026/12/22 09:04:29 committed=2000000 window=199999/s cum=57142/s failed=0 inflight=0
+2026/12/22 09:04:34 committed=2000000 window=0/s cum=49999/s failed=0 inflight=0
+2026/12/22 09:04:39 committed=2000000 window=0/s cum=44444/s failed=0 inflight=0

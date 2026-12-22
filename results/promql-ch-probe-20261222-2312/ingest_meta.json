@@ -1,0 +1,14 @@
+{
+  "config": "promql-1m",
+  "backend": "clickhouse",
+  "series": 1000000,
+  "target_samples_per_s": 66666.66666666667,
+  "interval_s": 15,
+  "duration_s": 120,
+  "started_at": 1797952309.849888,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797952431.909216,
+  "elapsed_s": 122.05932784080505,
+  "exit_code": 0
+}

@@ -1,0 +1,13 @@
+{
+  "config": "clickhouse-1m",
+  "series": 1000000,
+  "target_samples_per_s": 66666.66666666667,
+  "interval_s": 15,
+  "duration_s": 3600,
+  "started_at": 1797875786.567602,
+  "path": "clickhouse",
+  "state": "finished",
+  "finished_at": 1797879388.605222,
+  "elapsed_s": 3602.0376200675964,
+  "exit_code": 0
+}

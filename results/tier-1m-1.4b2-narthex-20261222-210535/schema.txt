@@ -1,0 +1,3 @@
+[schema] database narthex_bench ready in 14 ms
+[schema] narthex_metrics ready in 22 ms
+narthex_metrics

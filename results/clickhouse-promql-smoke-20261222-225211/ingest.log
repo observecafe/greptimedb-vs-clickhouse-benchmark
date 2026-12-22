@@ -1,0 +1,38 @@
+2026/12/22 22:52:14 series space: 10 pods x 100 series/pod x 2 metrics = 2000 active series
+2026/12/22 22:52:14 target: 2000 series / 15s = 133 samples/s
+2026/12/22 22:52:14 remote_write: 4 workers, 1 endpoint(s), batch 1048576 bytes
+2026/12/22 22:52:14 series distributed over 4 shards
+2026/12/22 22:52:19 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 22:52:24 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 22:52:29 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 22:52:34 committed=2000 window=400/s cum=100/s failed=0 inflight=0
+2026/12/22 22:52:39 committed=2000 window=0/s cum=80/s failed=0 inflight=0
+2026/12/22 22:52:44 committed=2000 window=0/s cum=67/s failed=0 inflight=0
+2026/12/22 22:52:49 committed=4000 window=400/s cum=114/s failed=0 inflight=0
+2026/12/22 22:52:54 committed=4000 window=0/s cum=100/s failed=0 inflight=0
+2026/12/22 22:52:59 committed=4000 window=0/s cum=89/s failed=0 inflight=0
+2026/12/22 22:53:04 committed=6000 window=400/s cum=120/s failed=0 inflight=0
+2026/12/22 22:53:09 committed=6000 window=0/s cum=109/s failed=0 inflight=0
+2026/12/22 22:53:14 committed=6000 window=0/s cum=100/s failed=0 inflight=0
+2026/12/22 22:53:19 committed=8000 window=400/s cum=123/s failed=0 inflight=0
+2026/12/22 22:53:24 committed=8000 window=0/s cum=114/s failed=0 inflight=0
+2026/12/22 22:53:29 committed=8000 window=0/s cum=107/s failed=0 inflight=0
+2026/12/22 22:53:34 committed=10000 window=400/s cum=125/s failed=0 inflight=0
+2026/12/22 22:53:39 committed=10000 window=0/s cum=118/s failed=0 inflight=0
+2026/12/22 22:53:44 committed=10000 window=0/s cum=111/s failed=0 inflight=0
+2026/12/22 22:53:49 committed=12000 window=400/s cum=126/s failed=0 inflight=0
+2026/12/22 22:53:54 committed=12000 window=0/s cum=120/s failed=0 inflight=0
+2026/12/22 22:53:59 committed=12000 window=0/s cum=114/s failed=0 inflight=0
+2026/12/22 22:54:04 committed=14000 window=400/s cum=127/s failed=0 inflight=0
+2026/12/22 22:54:09 committed=14000 window=0/s cum=122/s failed=0 inflight=0
+2026/12/22 22:54:14 committed=14000 window=0/s cum=117/s failed=0 inflight=0
+2026/12/22 22:54:19 committed=16000 window=400/s cum=128/s failed=0 inflight=0
+2026/12/22 22:54:24 committed=16000 window=0/s cum=123/s failed=0 inflight=0
+2026/12/22 22:54:29 committed=16000 window=0/s cum=119/s failed=0 inflight=0
+2026/12/22 22:54:34 committed=18000 window=400/s cum=129/s failed=0 inflight=0
+2026/12/22 22:54:39 committed=18000 window=0/s cum=124/s failed=0 inflight=0
+2026/12/22 22:54:44 committed=18000 window=0/s cum=120/s failed=0 inflight=0
+2026/12/22 22:54:49 committed=20000 window=400/s cum=129/s failed=0 inflight=0
+2026/12/22 22:54:54 committed=20000 window=0/s cum=125/s failed=0 inflight=0
+2026/12/22 22:54:59 committed=20000 window=0/s cum=121/s failed=0 inflight=0
+2026/12/22 22:55:04 committed=22000 window=400/s cum=129/s failed=0 inflight=0

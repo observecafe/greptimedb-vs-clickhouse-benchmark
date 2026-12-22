@@ -1,0 +1,46 @@
+# HELP greptime_mito_cache_bytes mito cache bytes; backend cache weights are approximate
+# TYPE greptime_mito_cache_bytes gauge
+greptime_mito_cache_bytes{type="index_content"} 0
+greptime_mito_cache_bytes{type="index_metadata"} 0
+greptime_mito_cache_bytes{type="index_result"} 0
+greptime_mito_cache_bytes{type="index_result_series_block"} 130524017
+greptime_mito_cache_bytes{type="index_result_series_column"} 3208064
+greptime_mito_cache_bytes{type="index_staging"} 0
+greptime_mito_cache_bytes{type="page"} 702868767
+greptime_mito_cache_bytes{type="prefilter_result"} 768567
+greptime_mito_cache_bytes{type="puffin_metadata"} 0
+greptime_mito_cache_bytes{type="range_result"} 35512
+greptime_mito_cache_bytes{type="recycle_bin"} 0
+greptime_mito_cache_bytes{type="sst_meta"} 0
+greptime_mito_cache_bytes{type="sst_meta_decoded"} 536839907
+# HELP greptime_mito_cache_eviction mito cache eviction
+# TYPE greptime_mito_cache_eviction counter
+greptime_mito_cache_eviction{cause="replaced",type="prefilter_result"} 100
+greptime_mito_cache_eviction{cause="size",type="index_result"} 1
+greptime_mito_cache_eviction{cause="size",type="index_result_series_block"} 5584
+greptime_mito_cache_eviction{cause="size",type="index_result_series_column"} 412
+greptime_mito_cache_eviction{cause="size",type="index_staging"} 0
+greptime_mito_cache_eviction{cause="size",type="sst_meta_decoded"} 126817
+# HELP greptime_mito_cache_hit mito cache hit
+# TYPE greptime_mito_cache_hit counter
+greptime_mito_cache_hit{type="columnar_metadata"} 503070
+greptime_mito_cache_hit{type="index_content"} 0
+greptime_mito_cache_hit{type="index_result_series_block"} 9920
+greptime_mito_cache_hit{type="index_result_series_column"} 2120
+greptime_mito_cache_hit{type="index_staging"} 0
+greptime_mito_cache_hit{type="page"} 6415838
+greptime_mito_cache_hit{type="prefilter_result"} 16094
+greptime_mito_cache_hit{type="range_result"} 1
+greptime_mito_cache_hit{type="sst_meta"} 1
+# HELP greptime_mito_cache_miss mito cache miss
+# TYPE greptime_mito_cache_miss counter
+greptime_mito_cache_miss{type="columnar_metadata"} 593265
+greptime_mito_cache_miss{type="index_content"} 0
+greptime_mito_cache_miss{type="index_result"} 1
+greptime_mito_cache_miss{type="index_result_series_block"} 6461
+greptime_mito_cache_miss{type="index_result_series_column"} 570
+greptime_mito_cache_miss{type="index_staging"} 0
+greptime_mito_cache_miss{type="page"} 10164
+greptime_mito_cache_miss{type="prefilter_result"} 521
+greptime_mito_cache_miss{type="range_result"} 1
+greptime_mito_cache_miss{type="sst_meta_decoded"} 1

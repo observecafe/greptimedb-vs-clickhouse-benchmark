@@ -1,0 +1,15 @@
+<clickhouse>
+  <!-- Prometheus HTTP API（remote write / remote read / PromQL query）挂到主 HTTP 端口。
+       固定库表，避免每个请求都带 database/table 参数。 -->
+  <http_handlers>
+    <defaults/>
+    <rule>
+      <url_prefix>/prometheus/api/v1</url_prefix>
+      <handler>
+        <type>prometheus_api_v1</type>
+        <database>prometheus</database>
+        <table>metrics</table>
+      </handler>
+    </rule>
+  </http_handlers>
+</clickhouse>

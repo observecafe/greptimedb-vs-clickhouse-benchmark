@@ -1,0 +1,11 @@
+[schema-ch] database prometheus ready in 17 ms
+[schema-ch] prometheus.metrics (TimeSeries) ready in 9 ms
+metric_name	String					
+tags	Map(String, String)					
+samples	Array(Tuple(DateTime64(3), Float64))					
+histograms	Array(Tuple(\n    timestamp DateTime64(3),\n    is_float Bool,\n    counter_reset_hint Enum8(\'unknown\' = 0, \'reset\' = 1, \'not_reset\' = 2, \'gauge\' = 3),\n    schema Int8,\n    zero_threshold Float64,\n    sum Float64,\n    count_int Int64,\n    zero_count_int Int64,\n    count_float Float64,\n    zero_count_float Float64,\n    positive_int Array(Tuple(\n        index Int32,\n        count Int64)),\n    negative_int Array(Tuple(\n        index Int32,\n        count Int64)),\n    positive_float Array(Tuple(\n        index Int32,\n        count Float64)),\n    negative_float Array(Tuple(\n        index Int32,\n        count Float64)),\n    custom_values Array(Float64)))					
+metric_family	String					
+type	String					
+unit	String					
+help	String					
+

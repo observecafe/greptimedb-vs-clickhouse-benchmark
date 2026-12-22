@@ -18,7 +18,7 @@ import os
 import sys
 import time
 
-from bench_core import Client, load_config
+from bench_core import Client, backend_cfg, ingest_cfg, load_config
 from run_ingest import dir_size_bytes
 
 
@@ -27,11 +27,21 @@ def main():
     ap.add_argument("--config", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--data-home", default=None)
+    # 慢引擎（v1.4 narthex：9M 行 count(*) 要 46 秒）上全量 count(*) 会跑十几分钟，
+    # 用固定切片外推代替。切片宽度由 config 的 ingest.count_slice_s 或本参数给出。
+    ap.add_argument("--slice-seconds", type=int, default=None)
     args = ap.parse_args()
 
     cfg = load_config(args.config)
-    client = Client(cfg["greptime"]["http"], cfg["greptime"]["db"], timeout=900)
-    table = cfg["table"]
+    backend = backend_cfg(cfg, "greptime")
+    ing = ingest_cfg(cfg, "greptime")
+    client = Client(backend["http"], backend["db"], timeout=900)
+    table = cfg.get("table", "avalanche_counter_metric_0_0_0_total")
+    # With metrics > 1 the logical table only holds one metric's share of the
+    # samples, while the generator's totals cover all of them. Count the
+    # physical table in that case, otherwise completeness reads ~1/metrics.
+    metrics = cfg["workload"].get("metrics", 1)
+    count_target = ing.get("physical_table", table) if metrics > 1 else table
 
     with open(os.path.join(args.out, "ingest_meta.json")) as fh:
         meta = json.load(fh)
@@ -67,44 +77,71 @@ def main():
     # Flush memtables so the on-disk SST size reflects the whole run instead of
     # whatever happened to be flushed by the auto-flush timer.
     try:
-        client.sql(f"ADMIN FLUSH_TABLE('{table}')")
+        client.sql(f"ADMIN FLUSH_TABLE('{count_target}')")
     except Exception as exc:  # noqa: BLE001 - storage numbers must not block the run
         print(f"[verify] flush skipped: {exc}")
     time.sleep(5)
 
-    # count(*) right after a flush can over-report by a few percent while
-    # compaction is still rewriting regions (observed +2.6% on a 10M-row table).
-    # It settles to the exact value within seconds, so recount and keep the
-    # smallest reading instead of trusting one shot.
-    rows_total = client.sql_one(f"SELECT count(*) FROM {table}") or 0
-    retries = 0
-    while committed and rows_total > committed * 1.005 and retries < 3:
-        time.sleep(10)
-        retries += 1
-        again = client.sql_one(f"SELECT count(*) FROM {table}") or 0
-        print(f"[verify] count(*) {rows_total} > committed, recount #{retries}: {again}")
-        if again < rows_total:
-            rows_total = again
-
-    # Long runs: count one 10-minute slice and extrapolate instead of scanning
-    # the whole retention window.
-    if meta["elapsed_s"] > 7200:
-        width = 600
+    # Slice counting: a 24-hour run at 1.67M samples/s holds 144B rows, and a
+    # slow engine (v1.4 narthex: 9M rows take 46s) makes even a 1-hour full
+    # count cost minutes. Either way count one slice and extrapolate, recording
+    # the method in verify.json.
+    forced_slice = args.slice_seconds or ing.get("count_slice_s")
+    rows_total = None
+    if forced_slice:
+        width = forced_slice
+        # Anchor the slice at the end of ingest, not at "now": a slow engine can
+        # keep verify waiting long enough (or stop writing early) that the last
+        # <width> seconds before now() are empty and the count reads 0.
+        ingest_end = float(meta["started_at"]) + float(meta["elapsed_s"])
+        offset = max(0, int(time.time() - ingest_end))
         slice_rows = client.sql_one(
-            f"SELECT count(*) FROM {table} WHERE greptime_timestamp >= "
-            f"now() - INTERVAL '{width} seconds'"
+            f"SELECT count(*) FROM {count_target} "
+            f"WHERE greptime_timestamp >= now() - INTERVAL '{offset + width} seconds' "
+            f"AND greptime_timestamp < now() - INTERVAL '{offset} seconds'"
         ) or 0
         expected_slice = meta["series"] * width / meta["interval_s"]
         counted = slice_rows * (meta["elapsed_s"] / width)
         method = f"extrapolated from {width}s slice ({slice_rows} rows)"
     else:
-        counted = rows_total
-        expected_slice = None
-        method = f"full count" + (f" (recounted {retries}x)" if retries else "")
+        # count(*) right after a flush can over-report by a few percent while
+        # compaction is still rewriting regions (observed +2.6% on a 10M-row
+        # table). It settles within seconds, so recount and keep the smallest
+        # reading instead of trusting one shot.
+        rows_total = client.sql_one(f"SELECT count(*) FROM {count_target}") or 0
+        retries = 0
+        while committed and rows_total > committed * 1.005 and retries < 3:
+            time.sleep(10)
+            retries += 1
+            again = client.sql_one(f"SELECT count(*) FROM {count_target}") or 0
+            print(f"[verify] count(*) {rows_total} > committed, recount #{retries}: {again}")
+            if again < rows_total:
+                rows_total = again
 
-    data_home = args.data_home or os.path.normpath(
-        os.path.join(os.path.dirname(os.path.abspath(args.config)), "..", "..", "docker", "data")
+        if meta["elapsed_s"] > 7200:
+            width = 600
+            slice_rows = client.sql_one(
+                f"SELECT count(*) FROM {count_target} WHERE greptime_timestamp >= "
+                f"now() - INTERVAL '{width} seconds'"
+            ) or 0
+            expected_slice = meta["series"] * width / meta["interval_s"]
+            counted = slice_rows * (meta["elapsed_s"] / width)
+            method = f"extrapolated from {width}s slice ({slice_rows} rows)"
+        else:
+            counted = rows_total
+            expected_slice = None
+            method = f"full count" + (f" (recounted {retries}x)" if retries else "")
+
+    repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(args.config)), "..", ".."))
+    # configs carry their own data_home when the run does not use docker/data
+    # (v1.4 narthex lands in docker/data-1.4-narthex*), otherwise assume docker/data.
+    configured_home = cfg.get("data_home")
+    data_home = args.data_home or (
+        configured_home if configured_home and os.path.isabs(configured_home)
+        else os.path.join(repo_root, configured_home) if configured_home
+        else os.path.join(repo_root, "docker", "data")
     )
+    data_home = os.path.normpath(data_home)
     disk = {}
     if os.path.isdir(data_home):
         for entry in os.listdir(data_home):

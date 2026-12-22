@@ -1,0 +1,26 @@
+{
+  "table": "avalanche_counter_metric_0_0_0_total",
+  "samples_expected_by_wall_clock": 600342240,
+  "samples_generator_attempted": 414779281,
+  "samples_generator_committed": 414692556,
+  "samples_in_database": 407904267,
+  "count_method": "full count",
+  "completeness_vs_committed": 0.9836305501466489,
+  "disk_bytes": {
+    "wal": 1713709235,
+    "index_intermediate": 0,
+    "logs": 5775289,
+    "copy": 0,
+    "data": 4435299020,
+    "tmp": 0,
+    "metadata": 2097290,
+    "_total": 6156880870
+  },
+  "bytes_per_sample": 10.87338225858765,
+  "bytes_per_sample_total_on_disk": 15.093935925901947,
+  "bytes_per_series": 1774.119608,
+  "wal_bytes": 1713709235,
+  "series": 2500000,
+  "target_samples_per_s": 166666.66666666666,
+  "achieved_samples_per_s": 113242.14734453722
+}

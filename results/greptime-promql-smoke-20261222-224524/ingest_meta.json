@@ -1,0 +1,14 @@
+{
+  "config": "promql-smoke",
+  "backend": "greptime",
+  "series": 2000,
+  "target_samples_per_s": 133.33333333333334,
+  "interval_s": 15,
+  "duration_s": 180,
+  "started_at": 1797950728.540755,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797950910.591699,
+  "elapsed_s": 182.05094385147095,
+  "exit_code": 0
+}

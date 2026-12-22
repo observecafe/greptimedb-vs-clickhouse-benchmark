@@ -42,12 +42,17 @@ class Client:
         return rows[0][0] if rows else None
 
     # -- PromQL ------------------------------------------------------------
-    def promql_range(self, query, start, end, step, timeout=None):
-        """Run one PromQL range query, return (series_count, wall_seconds)."""
-        params = urllib.parse.urlencode(
-            {"query": query, "start": int(start), "end": int(end), "step": str(step)}
-        )
-        url = f"{self.base}/v1/prometheus/api/v1/query_range?{params}"
+    def promql_range(self, query, start, end, step, timeout=None, params=None):
+        """Run one PromQL range query, return (series_count, wall_seconds).
+
+        `params` adds per-request engine switches, e.g.
+        {"experimental_narthex": "true"} selects the native PromQL engine in
+        v1.4 (docs: user-guide/query-data/promql → 原生 PromQL).
+        """
+        q = {"query": query, "start": int(start), "end": int(end), "step": str(step), "db": self.db}
+        if params:
+            q.update(params)
+        url = f"{self.base}/v1/prometheus/api/v1/query_range?{urllib.parse.urlencode(q)}"
         t0 = time.perf_counter()
         payload = json.loads(self._get(url, timeout or self.timeout))
         wall = time.perf_counter() - t0
@@ -83,6 +88,32 @@ class Client:
 def load_config(path):
     with open(path) as fh:
         return json.load(fh)
+
+
+def backend_cfg(cfg, name):
+    """取某个后端的连接配置，兼容没有 backends 列表的旧配置。"""
+    for backend in cfg.get("backends") or []:
+        if backend["name"] == name:
+            return backend
+    if name == "greptime":
+        legacy = cfg.get("greptime") or {}
+        return {
+            "name": "greptime",
+            "type": "greptime",
+            "http": legacy.get("http", "http://localhost:4000"),
+            "db": legacy.get("db", "public"),
+        }
+    raise KeyError(f"config has no backend {name!r}")
+
+
+def ingest_cfg(cfg, name):
+    """取某个后端的写入配置：新配置挂在 backends[i].ingest 下。"""
+    backend = backend_cfg(cfg, name)
+    if backend.get("ingest"):
+        return backend["ingest"]
+    if name == "greptime" and cfg.get("ingest"):
+        return cfg["ingest"]
+    raise KeyError(f"config has no ingest settings for {name!r}")
 
 
 def pctl(values, q):

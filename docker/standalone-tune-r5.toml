@@ -1,0 +1,70 @@
+# 第 5 轮：在第 4 轮缓存之上，压并行度与运行时线程池
+#
+# 前三轮里 p50 靠缓存能改善，但 128 路并发始终是 GreptimeDB 的软肋。
+# 这一轮只动"算力分配"，不动缓存：
+#   * num_workers 16 -> 32         region worker（扫描/后台任务）翻倍
+#   * runtime.global_rt_size = 16  全局读操作的运行时线程（默认 max(ncpu,2)=10）
+#   * runtime.compact_rt_size = 4  compaction 线程压到 4（默认 5），把核让给查询
+#   * runtime.compact_rt_max_blocking_threads = 4（默认 5）
+#
+# 目的：如果 128 路并发的瓶颈是"扫描任务排不进 worker 池"，这一轮应该能看到
+# 吞吐上去；如果 p95 纹丝不动，说明瓶颈在序列枚举的 CPU 单线程路径上。
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+[query]
+memory_pool_size = "0"
+
+[runtime]
+global_rt_size = 16
+compact_rt_size = 4
+compact_rt_max_blocking_threads = 4
+
+[[region_engine]]
+[region_engine.mito]
+# ---- 本轮改动 ----
+num_workers = 32
+# ---- 第 4 轮保留 ----
+scan_memory_limit = "12GB"
+scan_memory_mode = "basic"
+write_cache_size = "8GB"
+page_cache_size = "6GB"
+vector_cache_size = "2GB"
+sst_meta_cache_size = "2GB"
+prefilter_result_cache_size = "512MB"
+range_result_cache_size = "1GB"
+selector_result_cache_size = "512MB"
+manifest_cache_size = "256MB"
+index_cache_percent = 30
+max_background_flushes = 2
+max_background_compactions = 2
+max_background_purges = 2
+global_write_buffer_size = "4GB"
+global_write_buffer_reject_size = "8GB"
+preload_index_cache = true
+min_compaction_interval = "10m"
+
+[region_engine.mito.inverted_index]
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"
+
+[region_engine.mito.index]
+metadata_cache_size = "256MB"
+content_cache_size = "1GB"
+result_cache_size = "512MB"

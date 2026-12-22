@@ -1,0 +1,51 @@
+# GreptimeDB v1.4.0-beta.1 / v1.4.0-beta.2 standalone configuration.
+#
+# Byte-for-byte the same tuning as standalone.toml (the v1.3.3 run), so the only
+# differences between the two GreptimeDB runs are the binary version and the
+# experimental engine selected by the write/query parameters:
+#
+#   write : /v1/prometheus/write?...&physical_table=narthex_metrics
+#           where narthex_metrics was created with sst_format = 'narthex'
+#   query : /v1/prometheus/api/v1/query_range?...&experimental_narthex=true
+#           which selects the native PromQL engine for that request
+#
+# Per the 1.4 docs (user-guide/ingest-data/for-observability/prometheus →
+# "写入 Narthex" and user-guide/query-data/promql → "原生 PromQL"), both
+# switches are per-request parameters, not daemon settings, so this file needs
+# no new keys. Nothing in it is 1.4-only.
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+[[region_engine]]
+[region_engine.mito]
+num_workers = 8
+max_background_flushes = 4
+max_background_compactions = 4
+max_background_purges = 4
+global_write_buffer_size = "4GB"
+global_write_buffer_reject_size = "8GB"
+write_cache_size = "4GB"
+scan_memory_limit = "6GB"
+sst_meta_cache_size = "512MB"
+preload_index_cache = true
+min_compaction_interval = "0m"
+
+[region_engine.mito.inverted_index]
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"

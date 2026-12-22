@@ -1,0 +1,57 @@
+# 第 3 轮：在第 1、2 轮之上，降低后台合并/压缩对查询的干扰
+#
+# 目标：静态数据下查询本身不写盘，但 min_compaction_interval = 0m 会让引擎在
+# 灌数结束后仍持续合并。这一轮把后台并发减半、把合并间隔拉到 10 分钟，并把
+# 索引缓存的占比从 20% 提到 30%，看查询尾延迟（p95）与 128 路并发是否更稳。
+#
+# 依据 greptimedb-performance-tuning 的 cache 决策规则（索引缓存吃紧时提高
+# index_cache_percent）与 ingest 章节的"后台合并会与读竞争 CPU"。
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+[query]
+memory_pool_size = "0"
+
+[[region_engine]]
+[region_engine.mito]
+# ---- 本轮改动 ----
+max_background_flushes = 2
+max_background_compactions = 2
+max_background_purges = 2
+min_compaction_interval = "10m"
+index_cache_percent = 30
+# ---- 第 1、2 轮保留 ----
+num_workers = 16
+scan_memory_limit = "12GB"
+scan_memory_mode = "basic"
+write_cache_size = "8GB"
+page_cache_size = "4GB"
+vector_cache_size = "1GB"
+range_result_cache_size = "1GB"
+selector_result_cache_size = "512MB"
+sst_meta_cache_size = "1GB"
+manifest_cache_size = "256MB"
+preload_index_cache = true
+# ---- 与基线一致 ----
+global_write_buffer_size = "4GB"
+global_write_buffer_reject_size = "8GB"
+
+[region_engine.mito.inverted_index]
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"

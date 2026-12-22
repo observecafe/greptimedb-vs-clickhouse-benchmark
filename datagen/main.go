@@ -1,7 +1,7 @@
 // Command datagen generates a deterministic, avalanche-style metrics workload
 // for high-cardinality benchmarks and pushes it into GreptimeDB.
 //
-// Two write modes:
+// Three write modes:
 //
 //	remote_write : Prometheus remote write (protobuf + snappy) straight into
 //	               GreptimeDB, which lands the samples in the metric engine
@@ -9,6 +9,9 @@
 //	expose       : serve a Prometheus /metrics endpoint that an OpenTelemetry
 //	               Collector scrapes every interval and forwards via OTLP/HTTP,
 //	               reproducing the pipeline of the PhoenixAI article.
+//	clickhouse   : one JSON row per sample (JSONEachRow) gzipped into
+//	               ClickHouse's HTTP insert endpoint, i.e. the native bulk-load
+//	               path for the comparison backend.
 //
 // The series space is fully deterministic: index i decodes into
 // (metric, pod, series_id), so any shard can be recomputed exactly and a
@@ -19,6 +22,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -182,6 +186,11 @@ type shared struct {
 	dumped     atomic.Bool
 }
 
+// shardRunner 是一个分片的写入循环，remote_write 与 clickhouse 两种编码各实现一份。
+type shardRunner interface {
+	runShard(ctx context.Context, from, to int, interval time.Duration)
+}
+
 // batcher is the per-goroutine encode/flush state. Each worker owns its own
 // buffers: sharing them would let one worker's reset truncate another's batch.
 type batcher struct {
@@ -219,6 +228,19 @@ func (s *shared) newBatcher() *batcher {
 		buf:     make([]byte, 0, s.batchBytes+64*1024),
 		series:  make([]byte, 0, 4096),
 		scratch: make([]byte, 0, 512),
+	}
+}
+
+func (s *shared) newCHBatcher() *chBatcher {
+	gzBuf := &bytes.Buffer{}
+	// BestSpeed：这是吞吐测试，压缩率不是目的；等级固定所以不会返回错误。
+	gz, _ := gzip.NewWriterLevel(gzBuf, gzip.BestSpeed)
+	return &chBatcher{
+		s:      s,
+		buf:    make([]byte, 0, s.batchBytes+64*1024),
+		gzBuf:  gzBuf,
+		gz:     gz,
+		tsText: make([]byte, 0, 23),
 	}
 }
 
@@ -304,6 +326,132 @@ func (b *batcher) flush(lastIndex, nSamples int) {
 	}
 }
 
+// ------------------------------------------------------------ clickhouse 模式
+
+// chBatcher 把样本编码成 JSONEachRow（一行一个样本），gzip 后 POST 到
+// ClickHouse 的 HTTP 插入接口。批大小（-batch-bytes）、worker 分片、每
+// interval 一轮的节奏都与 remote_write 完全一致，这样两边的写入压力可比。
+type chBatcher struct {
+	s      *shared
+	buf    []byte
+	gzBuf  *bytes.Buffer
+	gz     *gzip.Writer
+	tsText []byte
+}
+
+// runShard writes series [from, to) every interval until ctx is cancelled.
+func (b *chBatcher) runShard(ctx context.Context, from, to int, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			now := time.Now()
+			ts := now.Truncate(interval).UnixMilli()
+			elapsed := now.Sub(b.s.start).Seconds()
+			// 时间戳写成 UTC 字符串：DateTime64(3) 是无时区的 epoch，
+			// 服务端按容器时区解析字符串，容器已钉成 TZ=UTC。
+			b.tsText = time.UnixMilli(ts).UTC().AppendFormat(b.tsText[:0], "2006-01-02 15:04:05.000")
+			b.buf = b.buf[:0]
+			nSamples := 0
+			for i := from; i < to; i++ {
+				m, pod, sid := b.s.sp.resolve(i)
+				b.appendLine(m, pod, sid, b.s.sp.valueAt(m, pod, sid, elapsed))
+				b.s.st.attempted.Add(1)
+				nSamples++
+				if len(b.buf) >= b.s.batchBytes {
+					b.flush(i, nSamples)
+					b.buf = b.buf[:0]
+					nSamples = 0
+				}
+			}
+			if nSamples > 0 {
+				b.flush(to-1, nSamples)
+				b.buf = b.buf[:0]
+			}
+		}
+	}
+}
+
+// appendLine 手写一行 JSON。字段值只有 ASCII、不含引号或反斜杠（pod/service
+// 是固定前缀 + 整数，标签值是 0..999），所以不需要走 encoding/json 的转义。
+func (b *chBatcher) appendLine(m, pod, sid int, v float64) {
+	sp := b.s.sp
+	buf := append(b.buf, `{"ts":"`...)
+	buf = append(buf, b.tsText...)
+	buf = append(buf, `","metric":"`...)
+	buf = append(buf, sp.metricName(m)...)
+	buf = append(buf, `","pod":"`...)
+	buf = append(buf, sp.podName(pod)...)
+	buf = append(buf, `","service":"`...)
+	buf = append(buf, sp.serviceFor(pod)...)
+	buf = append(buf, `","series_id":"`...)
+	buf = strconv.AppendInt(buf, int64(sid), 10)
+	buf = append(buf, `","cluster":"prod"`...)
+	for k := 0; k < sp.labelKeys; k++ {
+		buf = append(buf, `,"label_key_`...)
+		buf = strconv.AppendInt(buf, int64(k), 10)
+		buf = append(buf, `":"`...)
+		buf = strconv.AppendInt(buf, int64(sp.labelKeyValue(k, pod, sid)), 10)
+		buf = append(buf, '"')
+	}
+	buf = append(buf, `,"value":`...)
+	buf = strconv.AppendFloat(buf, v, 'f', -1, 64)
+	buf = append(buf, "}\n"...)
+	b.buf = buf
+}
+
+// flush gzip 压缩当前批次并 POST 到一个插入端点。分片规则与 remote_write
+// 相同：一个批次的末尾序列号取模决定端点。
+func (b *chBatcher) flush(lastIndex, nSamples int) {
+	if nSamples == 0 || len(b.buf) == 0 {
+		return
+	}
+	s := b.s
+	url := s.urls[lastIndex%len(s.urls)]
+
+	b.gzBuf.Reset()
+	b.gz.Reset(b.gzBuf)
+	if _, err := b.gz.Write(b.buf); err != nil {
+		s.st.failed.Add(1)
+		return
+	}
+	if err := b.gz.Close(); err != nil {
+		s.st.failed.Add(1)
+		return
+	}
+	payload := b.gzBuf.Bytes()
+
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
+	if err != nil {
+		s.st.failed.Add(1)
+		return
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+
+	s.st.inFlight.Add(1)
+	resp, err := s.client.Do(req)
+	s.st.inFlight.Add(-1)
+	if err != nil {
+		s.st.failed.Add(1)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 == 2 {
+		s.st.committed.Add(int64(nSamples))
+		s.st.bytesSent.Add(int64(len(payload)))
+		return
+	}
+	s.st.failed.Add(1)
+	if s.errLogged.CompareAndSwap(false, true) {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		log.Printf("clickhouse insert rejected (%d): %s", resp.StatusCode, string(body))
+	}
+}
+
 // ------------------------------------------------------------------ expose mode
 
 func (sp *space) serveMetrics(addr string, shardIndex, shardCount int, start time.Time) {
@@ -383,8 +531,9 @@ func main() {
 		podsPerSvc   = flag.Int("pods-per-service", 25, "pods per service label value")
 		labelKeys    = flag.Int("label-keys", 20, "high-cardinality labels per series")
 		interval     = flag.Duration("interval", 15*time.Second, "scrape / flush interval")
-		mode         = flag.String("mode", "remote_write", "remote_write | expose")
+		mode         = flag.String("mode", "remote_write", "remote_write | expose | clickhouse")
 		rwURLs       = flag.String("remote-write-url", "http://localhost:4000/v1/prometheus/write?db=public&physical_table=greptime_physical_table", "comma separated remote write URLs; sharded by series index")
+		chURL        = flag.String("ch-url", "http://localhost:8123/?database=default&query=INSERT%20INTO%20metrics%20FORMAT%20JSONEachRow", "clickhouse mode: comma separated HTTP insert URLs, already URL-encoded and used verbatim; sharded by series index")
 		listen       = flag.String("listen", "0.0.0.0:9100", "listen address for expose mode")
 		shardIndex   = flag.Int("shard-index", 0, "this generator's shard index (expose mode)")
 		shardCount   = flag.Int("shard-count", 1, "total generator shards (expose mode)")
@@ -395,6 +544,11 @@ func main() {
 		dryRun       = flag.Bool("dry-run", false, "print the series space and exit")
 	)
 	flag.Parse()
+	switch *mode {
+	case "remote_write", "expose", "clickhouse":
+	default:
+		log.Fatalf("unknown -mode %q (remote_write | expose | clickhouse)", *mode)
+	}
 
 	sp := &space{pods: *pods, seriesPerPod: *seriesPerPod, metrics: *metrics, podsPerService: *podsPerSvc, labelKeys: *labelKeys}
 	total := sp.total()
@@ -438,12 +592,21 @@ func main() {
 		return
 	}
 
+	// clickhouse 模式与 remote_write 模式共用同一套 worker 分片与节奏控制，
+	// 只有编码方式与端点不同，这样两条链路的写入压力可以直接比较。
 	urls := strings.Split(*rwURLs, ",")
+	if *mode == "clickhouse" {
+		urls = strings.Split(*chURL, ",")
+	}
 	if *workers <= 0 {
 		*workers = runtime.NumCPU()
 	}
 	sh := newShared(sp, urls, &st, start, *batchBytes)
-	log.Printf("remote_write: %d workers, %d endpoint(s), batch %d bytes", *workers, len(urls), *batchBytes)
+	newRunner := func() shardRunner { return sh.newBatcher() }
+	if *mode == "clickhouse" {
+		newRunner = func() shardRunner { return sh.newCHBatcher() }
+	}
+	log.Printf("%s: %d workers, %d endpoint(s), batch %d bytes", *mode, *workers, len(urls), *batchBytes)
 
 	var wg sync.WaitGroup
 	chunk := (total + *workers - 1) / *workers
@@ -461,7 +624,7 @@ func main() {
 		wg.Add(1)
 		go func(from, to int) {
 			defer wg.Done()
-			sh.newBatcher().runShard(ctx, from, to, *interval)
+			newRunner().runShard(ctx, from, to, *interval)
 		}(from, to)
 	}
 	log.Printf("series distributed over %d shards", started)

@@ -17,6 +17,14 @@ from collections import defaultdict
 from bench_core import pctl
 
 
+BACKEND_LABEL = {"greptime": "GreptimeDB", "clickhouse": "ClickHouse"}
+
+
+def backend_of(row):
+    """老 CSV 没有 backend 列，一律按 GreptimeDB 读。"""
+    return BACKEND_LABEL.get(row.get("backend") or "greptime", row.get("backend"))
+
+
 def read_csv(path):
     if not os.path.exists(path):
         return []
@@ -83,6 +91,10 @@ def main():
     failed = max(failed, 0)
 
     cpu = [float(r["container_cpu_pct"]) for r in system if r.get("container_cpu_pct") not in ("", None)]
+    # verify.json 里带 engine 字段时（目前只有 ClickHouse 那条链路会写）用它命名，
+    # 否则沿用 GreptimeDB，历史结果目录的报告不会变。
+    engine = verify.get("engine", "")
+    backend = "ClickHouse" if engine.startswith("clickhouse") else "GreptimeDB"
 
     lines = []
     add = lines.append
@@ -108,7 +120,7 @@ def main():
     if cpu:
         # Ingest arrives in scrape-sized bursts, so the median 5s sample is
         # near idle and says nothing useful; report the mean and the burst peak.
-        add(f"| GreptimeDB container CPU (mean / p95 / max, % of one core) | "
+        add(f"| {backend} container CPU (mean / p95 / max, % of one core) | "
             f"{sum(cpu) / len(cpu):.1f} / {pctl(cpu, 0.95):.1f} / {max(cpu):.1f} |")
     add("")
 
@@ -133,18 +145,19 @@ def main():
     single = defaultdict(list)
     for row in queries:
         if row["phase"] == "single" and row["status"] == "ok":
-            key = (row["api"], row["query"], int(row["scope_series"]), int(row["lookback_s"]), int(row["step_s"]))
+            key = (backend_of(row), row["api"], row["query"], int(row["scope_series"]),
+                   int(row["lookback_s"]), int(row["step_s"]))
             single[key].append(float(row["latency_s"]))
     if single:
         add("## Query latency, single query (median of timed runs)")
         add("")
-        add("| api | query | series | lookback | step | p50 | p95 | runs |")
-        add("|---|---|---|---|---|---|---|---|")
-        for key in sorted(single, key=lambda k: (k[0], k[1], k[2], -k[3])):
-            api, query, scope, lookback, step = key
+        add("| backend | api | query | series | lookback | step | p50 | p95 | runs |")
+        add("|---|---|---|---|---|---|---|---|---|")
+        for key in sorted(single, key=lambda k: (k[0], k[1], k[2], k[3], -k[4])):
+            backend_name, api, query, scope, lookback, step = key
             vals = single[key]
             add(
-                f"| {api} | {query} | {scope:,} | {lookback / 60:.0f}m | {step}s | "
+                f"| {backend_name} | {api} | {query} | {scope:,} | {lookback / 60:.0f}m | {step}s | "
                 f"{fmt(pctl(vals, 0.5), 3, ' s')} | {fmt(pctl(vals, 0.95), 3, ' s')} | {len(vals)} |"
             )
         add("")
@@ -155,7 +168,8 @@ def main():
     for row in queries:
         if row["phase"] != "concurrency":
             continue
-        key = (row["api"], row["query"], int(row["scope_series"]), int(row["concurrency"]))
+        key = (backend_of(row), row["api"], row["query"], int(row["scope_series"]),
+               int(row["concurrency"]))
         if row["status"] == "ok":
             conc[key].append(float(row["latency_s"]))
         else:
@@ -163,13 +177,13 @@ def main():
     if conc:
         add("## Concurrency (per-query latency while N copies run at once)")
         add("")
-        add("| api | query | series | copies at once | p50 | p95 | ok runs | failed |")
-        add("|---|---|---|---|---|---|---|---|")
-        for key in sorted(conc, key=lambda k: (k[0], k[1], k[2], k[3])):
-            api, query, scope, level = key
+        add("| backend | api | query | series | copies at once | p50 | p95 | ok runs | failed |")
+        add("|---|---|---|---|---|---|---|---|---|")
+        for key in sorted(conc, key=lambda k: (k[0], k[1], k[2], k[3], k[4])):
+            backend_name, api, query, scope, level = key
             vals = conc[key]
             add(
-                f"| {api} | {query} | {scope:,} | {level} | "
+                f"| {backend_name} | {api} | {query} | {scope:,} | {level} | "
                 f"{fmt(pctl(vals, 0.5), 3, ' s')} | {fmt(pctl(vals, 0.95), 3, ' s')} | "
                 f"{len(vals)} | {conc_fail.get(key, 0)} |"
             )
@@ -186,7 +200,8 @@ def main():
     errors = defaultdict(int)
     for row in queries:
         if row["status"] != "ok":
-            errors[f"{row['api']} {row['query']} @{row['scope_series']}: {row['status'][:80]}"] += 1
+            errors[f"{backend_of(row)} {row['api']} {row['query']} @{row['scope_series']}: "
+                   f"{row['status'][:80]}"] += 1
     if errors:
         add("## Failed runs")
         add("")

@@ -1,6 +1,8 @@
 bin/
 docker/data/
+docker/data-clickhouse/
 *.log
 !results/*/ingest.log
 __pycache__/
 .DS_Store
+docker/data-*/

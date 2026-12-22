@@ -1,0 +1,14 @@
+{
+  "config": "tune-1m",
+  "backend": "greptime",
+  "series": 1000000,
+  "target_samples_per_s": 50000.0,
+  "interval_s": 20,
+  "duration_s": 1800,
+  "started_at": 1797959990.202744,
+  "path": "remote_write",
+  "state": "finished",
+  "finished_at": 1797961792.26527,
+  "elapsed_s": 1802.0625259876251,
+  "exit_code": 0
+}

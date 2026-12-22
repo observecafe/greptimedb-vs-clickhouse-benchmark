@@ -1,0 +1,74 @@
+{
+  "name": "promql-smoke",
+  "table": "avalanche_counter_metric_0_0_0_total",
+  "workload": {
+    "pods": 10,
+    "pods_per_service": 5,
+    "series_per_pod": 100,
+    "metrics": 2,
+    "label_keys": 20,
+    "interval_s": 15
+  },
+  "backends": [
+    {
+      "name": "greptime",
+      "type": "greptime",
+      "http": "http://localhost:4000",
+      "db": "promql_smoke",
+      "container": "ghc-greptimedb",
+      "data_home": "../../docker/data",
+      "ingest": {
+        "binary": "./bin/datagen",
+        "duration_s": 180,
+        "workers": 4,
+        "batch_bytes": 1048576,
+        "physical_table": "greptime_physical_table",
+        "remote_write_url": "http://localhost:4000/v1/prometheus/write?db=promql_smoke&physical_table=greptime_physical_table"
+      }
+    },
+    {
+      "name": "clickhouse",
+      "type": "clickhouse",
+      "http": "http://localhost:8123",
+      "db": "prometheus",
+      "table": "metrics",
+      "container": "ghc-clickhouse",
+      "data_home": "../../docker/data-clickhouse",
+      "ingest": {
+        "binary": "./bin/datagen",
+        "duration_s": 180,
+        "workers": 4,
+        "batch_bytes": 1048576,
+        "remote_write_url": "http://localhost:8123/prometheus/api/v1/write"
+      }
+    }
+  ],
+  "queries": {
+    "apis": [
+      "promql"
+    ],
+    "timeout_s": 120,
+    "repeat": 2,
+    "ranges": [
+      {
+        "name": "3m",
+        "lookback_s": 180,
+        "step_s": 30
+      }
+    ],
+    "concurrency": [
+      {
+        "query": "q1",
+        "scope_series": 1000,
+        "copies": 2,
+        "rounds": 2
+      },
+      {
+        "query": "q1",
+        "scope_series": 1000,
+        "copies": 8,
+        "rounds": 2
+      }
+    ]
+  }
+}

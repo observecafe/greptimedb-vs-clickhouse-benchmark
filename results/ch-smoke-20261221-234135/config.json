@@ -1,0 +1,83 @@
+{
+  "name": "ch-smoke",
+  "clickhouse": {
+    "http": "http://localhost:8123",
+    "db": "default"
+  },
+  "table": "metrics",
+  "container": "ghc-clickhouse",
+  "data_home": "docker/data-clickhouse",
+  "workload": {
+    "pods": 20,
+    "pods_per_service": 25,
+    "series_per_pod": 1000,
+    "metrics": 10,
+    "label_keys": 20,
+    "interval_s": 15
+  },
+  "ingest": {
+    "path": "clickhouse",
+    "binary": "./bin/datagen",
+    "duration_s": 60,
+    "workers": 6,
+    "batch_bytes": 4194304,
+    "ch_url": "http://localhost:8123/?database=default&query=INSERT%20INTO%20metrics%20FORMAT%20JSONEachRow"
+  },
+  "queries": {
+    "apis": [
+      "sql"
+    ],
+    "timeout_s": 120,
+    "repeat": 1,
+    "ranges": [
+      {
+        "name": "6h",
+        "lookback_s": 21600,
+        "step_s": 300
+      },
+      {
+        "name": "1h",
+        "lookback_s": 3600,
+        "step_s": 60
+      }
+    ],
+    "concurrency": [
+      {
+        "query": "q1",
+        "scope_series": 1000,
+        "copies": 1,
+        "rounds": 1
+      },
+      {
+        "query": "q1",
+        "scope_series": 1000,
+        "copies": 8,
+        "rounds": 1
+      },
+      {
+        "query": "q1",
+        "scope_series": 1000,
+        "copies": 32,
+        "rounds": 1
+      },
+      {
+        "query": "q1",
+        "scope_series": 1000,
+        "copies": 128,
+        "rounds": 1
+      },
+      {
+        "query": "q1",
+        "scope_series": 250000,
+        "copies": 1,
+        "rounds": 1
+      },
+      {
+        "query": "q1",
+        "scope_series": 250000,
+        "copies": 4,
+        "rounds": 1
+      }
+    ]
+  }
+}

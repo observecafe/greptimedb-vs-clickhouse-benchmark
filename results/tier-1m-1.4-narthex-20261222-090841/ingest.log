@@ -1,0 +1,37 @@
+2026/12/22 09:08:43 series space: 100 pods x 1000 series/pod x 10 metrics = 1000000 active series
+2026/12/22 09:08:43 target: 1000000 series / 15s = 66666 samples/s
+2026/12/22 09:08:43 remote_write: 12 workers, 1 endpoint(s), batch 4194304 bytes
+2026/12/22 09:08:43 series distributed over 12 shards
+2026/12/22 09:08:48 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 09:08:53 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 09:08:58 committed=0 window=0/s cum=0/s failed=0 inflight=0
+2026/12/22 09:09:03 committed=1000000 window=199999/s cum=49998/s failed=0 inflight=0
+2026/12/22 09:09:08 committed=1000000 window=0/s cum=39998/s failed=0 inflight=0
+2026/12/22 09:09:13 committed=1000000 window=0/s cum=33332/s failed=0 inflight=0
+2026/12/22 09:09:18 committed=2000000 window=200000/s cum=57141/s failed=0 inflight=0
+2026/12/22 09:09:23 committed=2000000 window=0/s cum=49999/s failed=0 inflight=0
+2026/12/22 09:09:28 committed=2000000 window=0/s cum=44443/s failed=0 inflight=0
+2026/12/22 09:09:33 committed=3000000 window=200000/s cum=59999/s failed=0 inflight=0
+2026/12/22 09:09:38 committed=3000000 window=0/s cum=54544/s failed=0 inflight=0
+2026/12/22 09:09:43 committed=3000000 window=0/s cum=49999/s failed=0 inflight=0
+2026/12/22 09:09:48 committed=4000000 window=199999/s cum=61538/s failed=0 inflight=0
+2026/12/22 09:09:53 committed=4000000 window=0/s cum=57142/s failed=0 inflight=0
+2026/12/22 09:09:58 committed=4000000 window=0/s cum=53333/s failed=0 inflight=0
+2026/12/22 09:10:03 committed=4197859 window=39570/s cum=52473/s failed=0 inflight=12
+2026/12/22 09:10:08 committed=4829503 window=126333/s cum=56817/s failed=0 inflight=12
+2026/12/22 09:10:13 committed=4956620 window=25423/s cum=55073/s failed=0 inflight=6
+2026/12/22 09:10:18 committed=4956620 window=0/s cum=52174/s failed=0 inflight=12
+2026/12/22 09:10:23 committed=4956620 window=0/s cum=49566/s failed=0 inflight=12
+2026/12/22 09:10:28 committed=5190251 window=46727/s cum=49431/s failed=0 inflight=11
+2026/12/22 09:10:33 committed=5547933 window=71537/s cum=50435/s failed=0 inflight=12
+2026/12/22 09:10:38 committed=5585976 window=7609/s cum=48573/s failed=0 inflight=12
+2026/12/22 09:10:43 committed=5859922 window=54790/s cum=48832/s failed=0 inflight=12
+2026/12/22 09:10:48 committed=6220684 window=72152/s cum=49765/s failed=0 inflight=12
+2026/12/22 09:10:53 committed=6449009 window=45661/s cum=49607/s failed=0 inflight=12
+2026/12/22 09:10:58 committed=7000000 window=110209/s cum=51851/s failed=0 inflight=0
+2026/12/22 09:11:03 committed=7791445 window=158287/s cum=55653/s failed=0 inflight=12
+2026/12/22 09:11:08 committed=7956212 window=32953/s cum=54870/s failed=0 inflight=5
+2026/12/22 09:11:13 committed=8000000 window=8758/s cum=53333/s failed=0 inflight=0
+2026/12/22 09:11:18 committed=8448990 window=89798/s cum=54509/s failed=0 inflight=12
+2026/12/22 09:11:23 committed=8669701 window=44141/s cum=54185/s failed=0 inflight=11
+2026/12/22 09:11:28 committed=9000000 window=66061/s cum=54545/s failed=0 inflight=0

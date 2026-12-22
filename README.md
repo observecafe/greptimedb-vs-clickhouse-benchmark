@@ -183,6 +183,23 @@ results/          跑测产物
 
 ---
 
+## 跨引擎对比：GreptimeDB vs ClickHouse（PromQL + 参数调优）
+
+仓库里另有一组"同数据、同查询"的对照实验：两边各灌 100 万活跃序列 / 20 秒抓取 / 1800 秒
+（GreptimeDB 8979 万样本、ClickHouse 8924 万，差 0.56%），用逐字相同的 PromQL 通过各自的
+Prometheus HTTP API 执行，先在 ClickHouse 26.12（TimeSeries 引擎）上取基准，再对
+GreptimeDB 1.4.0-beta.2 做四轮服务端参数调优。
+
+- 报告：[`reports/greptimedb-vs-clickhouse-1m/tuning-greptimedb-vs-clickhouse.html`](reports/greptimedb-vs-clickhouse-1m/tuning-greptimedb-vs-clickhouse.html)（同目录下有 PDF）
+- 配置：[`bench/configs/tune-1m.json`](bench/configs/tune-1m.json)、`docker/standalone-1.4.toml`（基线）、`docker/standalone-tune-r1…r4.toml`
+- 原始结果：`results/tune-q-ch`、`results/tune-q-g-r0 … r4`（每轮 `queries.csv` + `metrics-cache.txt`）、`results/tune-1m-g-20261223-0125`、`results/tune-1m-ch2-0542`
+
+结论摘要：单查询层面四轮调优最多收回 6–7%（25 万序列 q1：701 → 654 ms，ClickHouse 423 ms）；
+并发才是参数的用武之地——`sst_meta_cache_size` 提到 2 GB 后，128 路并发从 47.5 秒 / 2.7 qps
+改善到 20.6 秒 / 6.2 qps（ClickHouse 6.7 秒 / 19.0 qps）。
+
+---
+
 ## License
 
 MIT

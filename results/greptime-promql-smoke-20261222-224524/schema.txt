@@ -1,0 +1,3 @@
+[schema] database promql_smoke ready in 25 ms
+[schema] greptime_physical_table ready in 28 ms
+greptime_physical_table

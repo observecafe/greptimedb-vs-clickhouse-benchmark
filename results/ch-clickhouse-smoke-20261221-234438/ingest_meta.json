@@ -1,0 +1,13 @@
+{
+  "config": "clickhouse-smoke",
+  "series": 200000,
+  "target_samples_per_s": 13333.333333333334,
+  "interval_s": 15,
+  "duration_s": 90,
+  "started_at": 1797867878.440769,
+  "path": "clickhouse",
+  "state": "finished",
+  "finished_at": 1797867970.473652,
+  "elapsed_s": 92.03288292884827,
+  "exit_code": 0
+}

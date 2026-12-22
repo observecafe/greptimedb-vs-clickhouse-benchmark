@@ -1,0 +1,13 @@
+{
+  "config": "ch-smoke",
+  "series": 200000,
+  "target_samples_per_s": 13333.333333333334,
+  "interval_s": 15,
+  "duration_s": 60,
+  "started_at": 1797867695.473539,
+  "path": "clickhouse",
+  "state": "finished",
+  "finished_at": 1797867759.399266,
+  "elapsed_s": 63.925726890563965,
+  "exit_code": 0
+}

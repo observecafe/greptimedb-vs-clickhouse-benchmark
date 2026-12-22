@@ -17,11 +17,58 @@ services:
       - "4002:4002"   # MySQL protocol
     volumes:
       - ${DATA_DIR:-./data}:/data/greptimedb
-      - ./standalone.toml:/etc/greptime/standalone.toml:ro
+      # GREPTIME_CONF 让 1.4 beta（narthex 实验引擎）用自己的配置启动，
+      # 默认仍是 v1.3.3 那份，历史结果可复现。
+      - ${GREPTIME_CONF:-./standalone.toml}:/etc/greptime/standalone.toml:ro
     ulimits:
       nofile:
         soft: 65536
         hard: 65536
+
+  # 对照后端：ClickHouse 单节点，社区最新稳定版（26.12，2026-12-17 发布）。
+  #
+  # 26.x 起 ClickHouse 原生支持 PromQL，但只对 TimeSeries 引擎的表求值：
+  # 表里没有"宽表/SQL 建模"这一层，样本、标签、指标族由引擎自己拆成三张
+  # 内部表。因此这里的对照不再是"两种 SQL 建模"，而是"同一条 Prometheus
+  # 写入协议 + 同一条 PromQL，两种存储引擎"。
+  #
+  # 两个开关都必须显式打开（26.12 仍是实验特性）：
+  #   * users.d/bench_profile.xml  -> enable_time_series_table = 1
+  #   * config.d/prometheus_api.xml -> 把 /prometheus/api/v1/{write,query,query_range}
+  #     挂到 8123 上，并固定 database=prometheus&table=metrics
+  #
+  # 注意：这两个文件必须**逐个挂载**，不能把 config.d 整个目录挂进来 ——
+  # 那样会盖掉镜像自带的 config.d，HTTP 会退化成只监听 127.0.0.1，
+  # 宿主机访问表现为 connection reset。
+  clickhouse:
+    image: ${CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.12}
+    container_name: ghc-clickhouse
+    # 调优专题起两端都不设 CPU/内存上限：宿主机 10 核，greptimedb 服务同样
+    # 没有 cpus/mem_limit，两个引擎公平地抢同一批核。之前给 ClickHouse 单独
+    # 限 8 vCPU 会让"G 调优后仍不如 CH"的结论更容易成立，反而不利于对照。
+    environment:
+      - TZ=UTC
+      # 镜像 entrypoint 在没设 CLICKHOUSE_USER/PASSWORD 时会把 default 用户
+      # 限制成只允许本机连接；跳过用户初始化即恢复"default + 无密码 +
+      # 允许任意来源"，benchmark 工具从宿主机直连 8123。
+      - CLICKHOUSE_SKIP_USER_SETUP=1
+    ports:
+      - "8123:8123"   # HTTP：Prometheus API + SQL
+      - "9000:9000"   # native 协议
+    volumes:
+      - ${CLICKHOUSE_DATA_DIR:-./data-clickhouse}:/var/lib/clickhouse
+      - ./clickhouse/config.d/prometheus_api.xml:/etc/clickhouse-server/config.d/prometheus_api.xml:ro
+      - ./clickhouse/users.d/bench_profile.xml:/etc/clickhouse-server/users.d/bench_profile.xml:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
 
   # Path B: OpenTelemetry Collector with the Prometheus receiver, exactly the
   # role the article's collectors played. Scrapes the generator's /metrics

@@ -1,0 +1,29 @@
+{
+  "table": "prometheus.metrics",
+  "engine": "clickhouse-timeseries",
+  "clickhouse_version": "26.12.3.7",
+  "samples_expected_by_wall_clock": 24273,
+  "samples_generator_attempted": 22000,
+  "samples_generator_committed": 22000,
+  "samples_in_database": 25500,
+  "series_in_database": 2000,
+  "count_method": "sum(length(samples)) over TimeSeries table",
+  "completeness_vs_committed": 1.1590909090909092,
+  "disk_bytes": {
+    "data": 609326,
+    "wal": 0,
+    "logs": 0,
+    "metadata": 0,
+    "_total": 609326
+  },
+  "bytes_per_sample": 23.89513725490196,
+  "bytes_per_sample_total_on_disk": 23.89513725490196,
+  "bytes_per_series": 304.663,
+  "wal_bytes": 0,
+  "series": 2000,
+  "target_samples_per_s": 133.33333333333334,
+  "achieved_samples_per_s": 140.07120408579567,
+  "optimize_final": true,
+  "active_parts": 3,
+  "uncompressed_bytes": 1942673
+}

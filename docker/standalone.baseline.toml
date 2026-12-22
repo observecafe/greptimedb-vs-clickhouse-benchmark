@@ -1,0 +1,47 @@
+# GreptimeDB standalone configuration for the high-cardinality benchmark.
+#
+# Everything here is explained in docs/benchmark-design.md. The short version:
+# the knobs below are the ones that actually bound a metric workload on one
+# node - the write buffer (how much ingest can be absorbed before memtables are
+# flushed), the flush/compaction worker counts (how much of the box background
+# merge work may take) and the read cache size.
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+[[region_engine]]
+[region_engine.mito]
+# One worker per 1-2 cores keeps region-level parallelism aligned with the box.
+num_workers = 8
+max_background_flushes = 4
+max_background_compactions = 4
+max_background_purges = 4
+# Ingest headroom: samples land in memtables, get flushed to SSTs, and the
+# write buffer is what absorbs scrape bursts. Reject above 1.5x to avoid OOM.
+global_write_buffer_size = "1GB"
+global_write_buffer_reject_size = "1536MB"
+# Read cache for query-time SST pages. The article's queries hit "warm" data.
+write_cache_size = "1GB"
+preload_index_cache = true
+min_compaction_interval = "0m"
+
+[region_engine.mito.inverted_index]
+# Metric labels are filtered constantly (pod=..., service=..., label_key_6=...).
+# "auto" lets the engine build inverted indexes when a label looks worth it.
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"

@@ -5,6 +5,12 @@
 # node - the write buffer (how much ingest can be absorbed before memtables are
 # flushed), the flush/compaction worker counts (how much of the box background
 # merge work may take) and the read cache size.
+#
+# Tuned 2026-12-20 for the 8 vCPU / 24 GiB container, following
+# https://docs.greptime.cn/skills/greptimedb-performance-tuning/SKILL.md
+# (write buffer: grow 2-4x once flush is healthy; reject margin default 2x;
+#  write cache: at least 1/10 of available memory; scan memory: explicit share
+#  of cgroup memory). Every changed value is marked "TUNED".
 
 [storage]
 data_home = "/data/greptimedb"
@@ -30,12 +36,20 @@ num_workers = 8
 max_background_flushes = 4
 max_background_compactions = 4
 max_background_purges = 4
-# Ingest headroom: samples land in memtables, get flushed to SSTs, and the
-# write buffer is what absorbs scrape bursts. Reject above 1.5x to avoid OOM.
-global_write_buffer_size = "1GB"
-global_write_buffer_reject_size = "1536MB"
-# Read cache for query-time SST pages. The article's queries hit "warm" data.
-write_cache_size = "1GB"
+# TUNED: 1GB -> 4GB. 1/6 of the 24 GiB limit; the default is ~1/8 of host
+# memory capped at 1GB, which was the binding constraint on the 8 GiB box.
+global_write_buffer_size = "4GB"
+# TUNED: 1536MB -> 8GB (2x the buffer, the documented default ratio). The old
+# 1.5x margin turned every flush hiccup into a rejected write.
+global_write_buffer_reject_size = "8GB"
+# TUNED: 1GB -> 4GB. 1/6 of RAM for SST page cache; the run holds ~14GB of SST,
+# so a 1GB cache thrashes on every scan.
+write_cache_size = "4GB"
+# TUNED: explicit 6GB (25% of 24 GiB, the v1.3 default share). On the 8 GiB box
+# this limit was ~2GB, which is what rejected 8-way concurrent scans.
+scan_memory_limit = "6GB"
+# TUNED: 128MB -> 512MB. 2.5M series means many small SSTs and manifest churn.
+sst_meta_cache_size = "512MB"
 preload_index_cache = true
 min_compaction_interval = "0m"
 
