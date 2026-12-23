@@ -6,3 +6,8 @@ docker/data-clickhouse/
 __pycache__/
 .DS_Store
 docker/data-*/
+
+# 历史数据目录（点号命名的一批）
+docker/data.*/
+# 首轮六轮试跑因脚本变量遮蔽产生的错乱结果，已由 align4-* 取代
+results/align3-*/
