@@ -1,0 +1,66 @@
+# 第 6 轮：在 r5 之上加"查询并发限流"
+#
+# r4 把 128 路从 47.5 秒救到 20.6 秒，但吞吐仍只有 6.2 qps（CH 19.0）。
+# 这一轮验证一个假设：过载时的排队是"无上限并发把元数据/扫描路径打散"造成的，
+# 与其让它自由竞争，不如显式限制并发 region 读取流，让排队发生在可控的位置。
+#
+#   max_concurrent_queries = 64       单进程并发 region 读取流上限（默认 0 = 不限）
+#   concurrent_query_limiter_timeout = "30s"  等名额的最长时间
+#
+# 这些是 standalone 顶层键，不是 [query] 下的。若 64 太紧，128 路会先等名额再执行；
+# 若太松则等价于不限。64 是"每两份请求共用一条流"的保守估计。
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+max_concurrent_queries = 64
+concurrent_query_limiter_timeout = "30s"
+
+[query]
+memory_pool_size = "0"
+
+[[region_engine]]
+[region_engine.mito]
+num_workers = 16
+scan_memory_limit = "12GB"
+scan_memory_mode = "basic"
+global_write_buffer_size = "4GB"
+global_write_buffer_reject_size = "8GB"
+preload_index_cache = true
+min_compaction_interval = "0m"
+write_cache_size = "8GB"
+page_cache_size = "1GB"
+vector_cache_size = "2GB"
+sst_meta_cache_size = "4GB"
+prefilter_result_cache_size = "128MB"
+range_result_cache_size = "128MB"
+selector_result_cache_size = "128MB"
+manifest_cache_size = "256MB"
+index_cache_percent = 10
+max_background_flushes = 4
+max_background_compactions = 4
+max_background_purges = 4
+
+[region_engine.mito.inverted_index]
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"
+
+[region_engine.mito.index]
+metadata_cache_size = "256MB"
+content_cache_size = "1GB"
+result_cache_size = "512MB"

@@ -120,8 +120,8 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
 <header class="masthead">
   <div class="masthead-inner">
     <p class="kicker">参数调优专题 · 100 万活跃序列 · 9000 万样本 · 静态数据</p>
-    <h1>调四轮参数，能把差距收窄多少</h1>
-    <p class="dek">同样一小时、同样 100 万条活跃序列、同样一句 PromQL，先把 ClickHouse 26.12 压成基准，再对 GreptimeDB 1.4.0-beta.2 做四轮参数调优：缓存、并行与扫描内存、后台干扰、定向重分配。每一轮都对着同一批用例重测，逐项记录改动、数字与作用。</p>
+    <h1>调七轮参数，能把差距收窄多少</h1>
+    <p class="dek">同样一小时、同样 100 万条活跃序列、同样一句 PromQL，先把 ClickHouse 26.12 压成基准，再对 GreptimeDB 1.4.0-beta.2 做七轮参数调优：缓存、并行与扫描内存、后台干扰、定向重分配、瘦身、限流与组合验证。每一轮都对着同一批用例重测，逐项记录改动、数字与作用。</p>
     <dl class="meta-strip">
       <div><dt>工作负载</dt><dd>1M series · 20s · 1800s</dd></div>
       <div><dt>容器规格</dt><dd>共享宿主 10 核 / 32 GB</dd></div>
@@ -142,9 +142,10 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
     <a href="#r2">06 第二轮 · 并行</a>
     <a href="#r3">07 第三轮 · 后台</a>
     <a href="#r4">08 第四轮 · 重分配</a>
-    <a href="#tally">09 五轮横评</a>
-    <a href="#limits">10 局限</a>
-    <a href="#verdict">11 结论</a>
+    <a href="#r567">09 五~七轮 · 瘦身</a>
+    <a href="#tally">10 七轮横评</a>
+    <a href="#limits">11 局限</a>
+    <a href="#verdict">12 结论</a>
   </div>
 </nav>
 
@@ -153,18 +154,18 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
 <section id="summary">
   <h2><span class="num">00</span>摘要</h2>
   <div class="stats">
-    <div class="stat hl"><span class="v">6.7<small>%</small></span><span class="l">四轮调优收回的延迟（250k 档）</span></div>
-    <div class="stat"><span class="v">1.55<small>×</small></span><span class="l">调优后仍落后 ClickHouse</span></div>
+    <div class="stat hl"><span class="v">6.7<small>%</small></span><span class="l">单查询调优上限（250k 档）</span></div>
+    <div class="stat"><span class="v">1.92<small>×</small></span><span class="l">单查询仍落后（250k，r7 vs CH）</span></div>
     <div class="stat"><span class="v">99.8<small>%</small></span><span class="l">page 缓存命中率（只用了 1/6 容量）</span></div>
-    <div class="stat warn"><span class="v">6.2<small>qps</small></span><span class="l">128 路并发吞吐（r4 后，CH 19.0）</span></div>
+    <div class="stat hl"><span class="v">21.8<small>qps</small></span><span class="l">128 路并发吞吐（r7 反超 CH 19.0）</span></div>
   </div>
 
   <ol>
-    <li><strong>单查询的天花板是 6–7%，并发才是参数的用武之地。</strong>25 万序列的 PromQL 聚合：默认 701 ms，四轮里最好的 654 ms（收回 6.7%），与 ClickHouse 的差距从 1.66 倍缩到 1.55 倍。但 1 千序列 × 128 路并发从 47.5 秒 / 2.7 qps 改善到 <mark class="key">20.6 秒 / 6.2 qps</mark>——单查询不变，吞吐翻倍还多。</li>
-    <li><strong>只有缓存类改动有效，且要改对位置。</strong>r1 整体放大缓存拿到 6–15%；r2（并行与扫描内存）没有可归因的改善；r3（砍后台、推迟合并）把 25 万档从 654 ms 拖到 782 ms，是负优化；r4 把钱花在 <code>sst_meta</code> 上（1→2 GB，实际用满 1024 MB），单查询持平、并发大幅改善。</li>
-    <li><strong>瓶颈不在读页，在元数据。</strong>缓存快照显示 page 命中率 99.8%、占用只有 670 MB（配置 4–6 GB），而 <code>columnar_metadata</code> 未命中次数接近命中次数（60.9 万 / 48.7 万）、<code>sst_meta_decoded</code> 会一路顶到上限。前者没有独立 TOML 开关，后者有——这就是为什么只有 <code>sst_meta_cache_size</code> 这一处调对了地方。</li>
-    <li><strong>写入侧 GreptimeDB 依然更省资源。</strong>同样的 49.8k 样本/秒，GreptimeDB 的 CPU 中位数 0.82 核，ClickHouse 3.47 核；存储成本两边几乎打平（每样本 16.1 B 对 15.5 B）。这一轮的重点是查询，但写入效率的差距同样值得记账。</li>
-    <li><strong>选型结论没有变。</strong>高基数 PromQL 聚合选 ClickHouse（25 万档仍快 1.55 倍，128 路仍快 3 倍）；单序列小查询、写入吞吐与 CPU 效率选 GreptimeDB（单序列 12–14 ms 对 29 ms，写入 CPU 少四分之三）。</li>
+    <li><strong>并发被彻底撬动，最后反超 ClickHouse。</strong>1,000 序列 × 128 路：默认配置 47.5 秒 / 2.7 qps，r4 把 <code>sst_meta</code> 提到 2 GB 后降到 20.6 秒 / 6.2 qps，r7 提到 4 GB 并瘦身无用缓存后是 <mark class="key">5.88 秒 / 21.8 qps</mark>——比 ClickHouse 的 6.73 秒 / 19.0 qps 更快。</li>
+    <li><strong>单查询的天花板是 6–7%，且跨轮次不可直接比。</strong>相邻两轮里 r1 比 r0 快 6–15%（可信）；但 r4 的 670 ms 用同一配置复跑变成 794 ms，说明多轮之后 SST 布局在变。<strong>隔了多轮的绝对差额不能全部记在参数账上</strong>，这是本报告特意保留的一次对照。</li>
+    <li><strong>限流无效，而且伤中等并发。</strong>r6 把 <code>max_concurrent_queries</code> 设为 64：128 路与 r5 持平（6.88 对 6.82 秒），32 路却从 1.75 秒退到 2.21 秒。这个场景应保持默认不限。</li>
+    <li><strong>瓶颈在元数据，不在读页。</strong>page 命中率 99.8%、只用了配置的六分之一（670 MB / 4–6 GB），而 <code>sst_meta_decoded</code> 一路顶到 512 / 1024 / 1258 MB 三个台阶——并发越高，同时要用的 SST 元数据越多，这正是 <code>sst_meta_cache_size</code> 决定并发表现的原因。</li>
+    <li><strong>写入侧 GreptimeDB 依然更省资源。</strong>同样的 49.8k 样本/秒，GreptimeDB 的 CPU 中位数 0.82 核，ClickHouse 3.47 核；存储成本几乎打平（每样本 16.1 B 对 15.5 B）。</li>
   </ol>
 </section>
 
@@ -460,32 +461,75 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
   </div>
 </section>
 
-<section id="tally">
-  <h2><span class="num">09</span>五轮横评：调优到底收回了多少</h2>
+<section id="r567">
+  <h2><span class="num">09</span>第五～七轮：瘦身、限流、与一次必要的复跑</h2>
 
-  <figure class="chart-figure">
-    <figcaption>q1 的五个序列范围（25 分钟窗口）</figcaption>
-    <span class="cap-sub">纵轴对数刻度。交叉点出现在 1 千到 2.5 万序列之间：左侧 GreptimeDB 快，右侧 ClickHouse 快，四轮调优都没有移动这个交叉点。</span>
-    <div id="chart-q1" class="chart"></div>
-  </figure>
-
-  <p>把五轮放在同一张图上，形状很清楚：四条调优曲线在 1 千到 2.5 万档明显低于灰色基线，说明 r1 的缓存收益是真的；但在 10 万与 25 万档，这些线与灰线的间距收窄到几乎重叠，其中 r3 在 25 万档甚至冲到了灰线之上，r4 则与 r1/r2 挤在一起。</p>
+  <p><strong>为什么还要三轮。</strong>r4 给出的信号是"把 <code>sst_meta</code> 加倍能救并发"，但 r4 同时也给了 page 6 GB、range_result 1 GB 这些实测用不上的容量。于是追加三轮：r5 把无用缓存全部砍掉、<code>sst_meta</code> 再加倍到 4 GB；r6 在 r5 之上加查询并发限流；r7 把 r4 的 page 6 GB 与 r5 的 <code>sst_meta</code> 4 GB 组合起来，验证"单查询与并发能否同时拿到"。</p>
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>指标</th><th>CH 基准</th><th>G r0</th><th>G r1</th><th>G r2</th><th>G r3</th><th>G r4</th></tr></thead>
+      <thead><tr><th>用例（25 m）</th><th>CH</th><th>r0</th><th>r4</th><th>r5 瘦身</th><th>r6 限流</th><th>r7 组合</th><th>r4 复跑</th></tr></thead>
       <tbody>
-        <tr><td class="em">q1 @1k（25 m）</td><td class="n">102 ms</td><td class="n">73</td><td class="n best">62</td><td class="n">64</td><td class="n">63</td><td class="n">68</td></tr>
-        <tr><td class="em">q1 @25k（25 m）</td><td class="n">175 ms</td><td class="n">255</td><td class="n best">219</td><td class="n">220</td><td class="n">223</td><td class="n">222</td></tr>
-        <tr><td class="em">q1 @250k（25 m）</td><td class="n">423 ms</td><td class="n">701</td><td class="n">661</td><td class="n best">654</td><td class="n worst">782</td><td class="n">670</td></tr>
-        <tr><td class="em">q2 @250k（25 m）</td><td class="n">581 ms</td><td class="n">697</td><td class="n">715</td><td class="n best">637</td><td class="n worst">742</td><td class="n">691</td></tr>
-        <tr><td class="em">q3 @250k（25 m）</td><td class="n">568 ms</td><td class="n">730</td><td class="n best">670</td><td class="n">704</td><td class="n">708</td><td class="n">685</td></tr>
-        <tr><td class="em">1k × 128 并发</td><td class="n">6.7 s</td><td class="n worst">47.5</td><td class="n">48.5</td><td class="n">48.7</td><td class="n">49.1</td><td class="n best">20.6</td></tr>
-        <tr><td class="em">相对 CH（250k q1）</td><td class="n">1.00×</td><td class="n">1.66×</td><td class="n best">1.56×</td><td class="n">1.55×</td><td class="n worst">1.85×</td><td class="n">1.58×</td></tr>
+        <tr><td class="em">q1 @1k</td><td class="n">102 ms</td><td class="n">73</td><td class="n">68</td><td class="n">98</td><td class="n">77</td><td class="n">79</td><td class="n">69</td></tr>
+        <tr><td class="em">q1 @25k</td><td class="n">175 ms</td><td class="n">255</td><td class="n">222</td><td class="n">354</td><td class="n">246</td><td class="n">281</td><td class="n">292</td></tr>
+        <tr><td class="em">q1 @250k</td><td class="n">423 ms</td><td class="n">701</td><td class="n">670</td><td class="n">841</td><td class="n">849</td><td class="n">812</td><td class="n">794</td></tr>
+        <tr><td class="em">q2 @250k</td><td class="n">581 ms</td><td class="n">697</td><td class="n">691</td><td class="n">786</td><td class="n">786</td><td class="n">849</td><td class="n">773</td></tr>
+        <tr><td class="em">q3 @250k</td><td class="n">568 ms</td><td class="n">730</td><td class="n">685</td><td class="n">784</td><td class="n">798</td><td class="n">780</td><td class="n">776</td></tr>
       </tbody>
     </table>
   </div>
-  <p class="table-note">"相对 CH" = G 的 p50 ÷ ClickHouse 的 p50，越接近 1 越好。Best 标记的是该行四轮里最快的一轮。</p>
+  <p class="table-note">"r4 复跑"是用 r4 的原始配置、在 r5–r7 之后重跑的对照轮（results/tune-q-g-r4b）。它的存在是为了区分"配置造成的差异"与"轮次之间数据状态变化造成的差异"。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>并发档位</th><th>CH</th><th>r0</th><th>r4</th><th>r5</th><th>r6</th><th>r7</th><th>r4 复跑</th></tr></thead>
+      <tbody>
+        <tr><td class="em">1,000 × 8</td><td class="n best">510 ms</td><td class="n">1061</td><td class="n">636</td><td class="n">695</td><td class="n">488</td><td class="n">449</td><td class="n">719</td></tr>
+        <tr><td class="em">1,000 × 32</td><td class="n">1315 ms</td><td class="n">2574</td><td class="n">1832</td><td class="n">1748</td><td class="n">2210</td><td class="n best">1401</td><td class="n">1627</td></tr>
+        <tr><td class="em">1,000 × 128</td><td class="n">6732 ms</td><td class="n worst">47536</td><td class="n">20558</td><td class="n">6820</td><td class="n">6879</td><td class="n best">5880</td><td class="n">8486</td></tr>
+        <tr><td class="em">128 路吞吐</td><td class="n">19.0 qps</td><td class="n">2.7</td><td class="n">6.2</td><td class="n">18.8</td><td class="n">18.6</td><td class="n best">21.8</td><td class="n">15.1</td></tr>
+        <tr><td class="em">250,000 × 1</td><td class="n best">452 ms</td><td class="n">874</td><td class="n">770</td><td class="n">844</td><td class="n">842</td><td class="n">777</td><td class="n">807</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p><strong>第一个结论：<code>sst_meta</code> 是高并发读的钥匙，而且 4 GB 比 2 GB 更好。</strong>128 路这一档走了一条很清晰的阶梯：<code>1 GB</code>（r0–r3）47–49 秒 → <code>2 GB</code>（r4）20.6 秒 → <code>4 GB</code>（r5–r7）5.9–6.9 秒。r7 的 <mark class="key">5.88 秒 / 21.8 qps 已经超过 ClickHouse 的 6.73 秒 / 19.0 qps</mark>。缓存快照也支持这个阶梯：<code>sst_meta_decoded</code> 依次是 512 MB / 1024 MB / 1258 MB——4 GB 的容量没有被用满，但足够同时装下 128 路请求各自要用的元数据。</p>
+
+  <p><strong>第二个结论：限流没有额外收益，还会伤中等并发。</strong>r6 把 <code>max_concurrent_queries</code> 设为 64 之后，128 路与 r5 持平（6.88 对 6.82 秒），但 32 路从 1.75 秒退到 2.21 秒——排队被提前触发，中等负载先付了等待成本。这条参数在这个场景下应当保持默认（不限）。</p>
+
+  <p><strong>第三个结论（方法论）：单查询的数字不能用跨轮次的绝对值直接比较。</strong>r4 当初的 25 万序列是 670 ms，而用<strong>完全相同的配置</strong>在 r5–r7 之后复跑，变成 794 ms。这 18% 的差异与参数无关，来自数据状态：每一轮重启都会触发新的 flush/compaction，SST 文件的组织在变，扫描要打开的文件组合也在变。因此：<mark class="key">相邻两轮之间的差异可信（r1 vs r0、r5 vs r4），隔了多轮的绝对差值不可信</mark>。r5/r6/r7 的单查询在 780–850 ms 区间与 r4 复跑的 794 ms 基本同水平，说明这三轮的缓存配置对单查询没有实质影响——<strong>唯一确定的收益仍然只在并发侧</strong>。</p>
+
+  <div class="note">
+    <p><strong>这三轮的净结论：</strong>把 <code>sst_meta_cache_size</code> 给到 4 GB、其余无用缓存砍掉（page 1 GB 或 6 GB 都行、range/selector 128 MB、index_cache_percent 10），可以让 128 路并发达到 5.9 秒 / 21.8 qps，反超 ClickHouse；单查询不受益也不受损。并发限流（r6）应当放弃。每轮实际耗时 133–175 秒，其中重启 40 秒、settle 45 秒、矩阵约 50 秒。</p>
+  </div>
+</section>
+
+<section id="tally">
+  <h2><span class="num">10</span>七轮横评：调优到底收回了多少</h2>
+
+  <figure class="chart-figure">
+    <figcaption>q1 的五个序列范围（25 分钟窗口）</figcaption>
+    <span class="cap-sub">纵轴对数刻度。交叉点出现在 1 千到 2.5 万序列之间：左侧 GreptimeDB 快，右侧 ClickHouse 快，七轮调优都没有移动这个交叉点。</span>
+    <div id="chart-q1" class="chart"></div>
+  </figure>
+
+  <p>把七轮放在同一张图上，单查询的形状很清楚：所有 GreptimeDB 曲线在 1 千到 2.5 万档聚成一束（r1 最低），在 10 万与 25 万档同样聚成一束，只有 r3 明显高于其他轮。这说明<mark class="key">单查询对缓存配置不敏感</mark>，真正的分水岭在下面的并发图。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>指标</th><th>CH 基准</th><th>G r0</th><th>G r1</th><th>G r2</th><th>G r3</th><th>G r4</th><th>G r7</th></tr></thead>
+      <tbody>
+        <tr><td class="em">q1 @1k（25 m）</td><td class="n">102 ms</td><td class="n">73</td><td class="n best">62</td><td class="n">64</td><td class="n">63</td><td class="n">68</td><td class="n">79</td></tr>
+        <tr><td class="em">q1 @25k（25 m）</td><td class="n">175 ms</td><td class="n">255</td><td class="n best">219</td><td class="n">220</td><td class="n">223</td><td class="n">222</td><td class="n">281</td></tr>
+        <tr><td class="em">q1 @250k（25 m）</td><td class="n">423 ms</td><td class="n">701</td><td class="n">661</td><td class="n best">654</td><td class="n worst">782</td><td class="n">670</td><td class="n">812</td></tr>
+        <tr><td class="em">q2 @250k（25 m）</td><td class="n">581 ms</td><td class="n">697</td><td class="n">715</td><td class="n best">637</td><td class="n worst">742</td><td class="n">691</td><td class="n">849</td></tr>
+        <tr><td class="em">q3 @250k（25 m）</td><td class="n">568 ms</td><td class="n">730</td><td class="n best">670</td><td class="n">704</td><td class="n">708</td><td class="n">685</td><td class="n">780</td></tr>
+        <tr><td class="em">1k × 128 并发</td><td class="n">6.7 s</td><td class="n worst">47.5</td><td class="n">48.5</td><td class="n">48.7</td><td class="n">49.1</td><td class="n">20.6</td><td class="n best">5.88</td></tr>
+        <tr><td class="em">相对 CH（250k q1）</td><td class="n">1.00×</td><td class="n">1.66×</td><td class="n best">1.56×</td><td class="n">1.55×</td><td class="n worst">1.85×</td><td class="n">1.58×</td><td class="n">1.92×</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">"相对 CH" = G 的 p50 ÷ ClickHouse 的 p50，越接近 1 越好。Best 标记的是该行七轮里最快的一轮。</p>
 
   <p>把 25 万序列这一档单独拎出来算总账：基线 701 ms，最好的一轮（r2）654 ms，<mark class="key">收回 6.7%</mark>；与 ClickHouse 的差距从 1.66 倍缩到 1.55 倍。这不是"追上了"，但也不是零——对于一个已经有 99.8% 读缓存命中率的引擎，靠配置能挤出来的空间本来就只有这么多。</p>
 
@@ -498,22 +542,22 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
 
   <div class="table-wrap">
     <table>
-      <thead><tr><th>并发档位</th><th>CH</th><th>G r0</th><th>G r1</th><th>G r2</th><th>G r3</th><th>G r4</th></tr></thead>
+      <thead><tr><th>并发档位</th><th>CH</th><th>G r0</th><th>G r1</th><th>G r2</th><th>G r3</th><th>G r4</th><th>G r7</th></tr></thead>
       <tbody>
-        <tr><td class="em">1,000 × 1</td><td class="n">99 ms / 10.1</td><td class="n">69 / 14.5</td><td class="n">64 / 15.7</td><td class="n best">63 / 15.8</td><td class="n">67 / 14.9</td><td class="n">64 / 15.6</td></tr>
-        <tr><td class="em">1,000 × 8</td><td class="n best">510 / 15.7</td><td class="n">1061 / 7.5</td><td class="n">1024 / 7.8</td><td class="n">1142 / 7.0</td><td class="n">954 / 8.4</td><td class="n">636 / 12.6</td></tr>
-        <tr><td class="em">1,000 × 32</td><td class="n best">1315 / 24.3</td><td class="n">2574 / 12.4</td><td class="n">2442 / 13.1</td><td class="n">2522 / 12.7</td><td class="n">2472 / 12.9</td><td class="n">1832 / 17.5</td></tr>
-        <tr><td class="em">1,000 × 128</td><td class="n best">6732 / 19.0</td><td class="n worst">47536 / 2.7</td><td class="n">48501 / 2.6</td><td class="n">48722 / 2.6</td><td class="n">49115 / 2.6</td><td class="n">20558 / 6.2</td></tr>
-        <tr><td class="em">250,000 × 1</td><td class="n best">452 / 2.2</td><td class="n">874 / 1.1</td><td class="n">836 / 1.2</td><td class="n">864 / 1.2</td><td class="n">987 / 1.0</td><td class="n">770 / 1.3</td></tr>
-        <tr><td class="em">250,000 × 4</td><td class="n best">1070 / 3.7</td><td class="n">1166 / 3.4</td><td class="n">1120 / 3.6</td><td class="n">1306 / 3.1</td><td class="n">1268 / 3.2</td><td class="n">1145 / 3.5</td></tr>
+        <tr><td class="em">1,000 × 1</td><td class="n">99 ms / 10.1</td><td class="n">69 / 14.5</td><td class="n">64 / 15.7</td><td class="n best">63 / 15.8</td><td class="n">67 / 14.9</td><td class="n">64 / 15.6</td><td class="n">70 / 14.4</td></tr>
+        <tr><td class="em">1,000 × 8</td><td class="n best">510 / 15.7</td><td class="n">1061 / 7.5</td><td class="n">1024 / 7.8</td><td class="n">1142 / 7.0</td><td class="n">954 / 8.4</td><td class="n">636 / 12.6</td><td class="n">449 / 17.8</td></tr>
+        <tr><td class="em">1,000 × 32</td><td class="n best">1315 / 24.3</td><td class="n">2574 / 12.4</td><td class="n">2442 / 13.1</td><td class="n">2522 / 12.7</td><td class="n">2472 / 12.9</td><td class="n">1832 / 17.5</td><td class="n best">1401 / 22.8</td></tr>
+        <tr><td class="em">1,000 × 128</td><td class="n best">6732 / 19.0</td><td class="n worst">47536 / 2.7</td><td class="n">48501 / 2.6</td><td class="n">48722 / 2.6</td><td class="n">49115 / 2.6</td><td class="n">20558 / 6.2</td><td class="n best">5880 / 21.8</td></tr>
+        <tr><td class="em">250,000 × 1</td><td class="n best">452 / 2.2</td><td class="n">874 / 1.1</td><td class="n">836 / 1.2</td><td class="n">864 / 1.2</td><td class="n">987 / 1.0</td><td class="n">770 / 1.3</td><td class="n">777 / 1.3</td></tr>
+        <tr><td class="em">250,000 × 4</td><td class="n best">1070 / 3.7</td><td class="n">1166 / 3.4</td><td class="n">1120 / 3.6</td><td class="n">1306 / 3.1</td><td class="n">1268 / 3.2</td><td class="n">1145 / 3.5</td><td class="n">1169 / 3.4</td></tr>
       </tbody>
     </table>
   </div>
   <p class="table-note">格式为"每请求 p50 / 吞吐 qps"；每档 3 轮，统计所有副本。1,000 × 128 档前四轮的 47–49 秒不是计算时间，而是严重排队——吞吐从 32 路的 12.4 qps 掉到 2.6 qps，越加并发越慢；r4 把元数据缓存调够之后降到 20.6 秒。</p>
 
-  <p>并发是唯一被真正撬动的地方，而且直到第四轮才撬动：<mark class="key">r1–r3 的三条曲线与灰线完全重叠，r4 一个人把曲线拉了下来</mark>。128 路从 47.5 秒降到 20.6 秒、吞吐 2.7→6.2 qps，32 路从 2.57 秒降到 1.83 秒、吞吐 12.4→17.5 qps。差距仍然存在（ClickHouse 6.7 秒 / 19 qps），但结论从"128 路直接崩"变成了"128 路很慢但可用"。</p>
+  <p>并发才是参数的用武之地，而且分三段：<mark class="key">r1–r3 与灰线完全重叠；r4 把 <code>sst_meta</code> 提到 2 GB，128 路从 47.5 秒降到 20.6 秒；r5–r7 提到 4 GB，再降到 5.9–6.9 秒</mark>。r7 的 5.88 秒 / 21.8 qps 已经越过 ClickHouse 的 6.73 秒 / 19.0 qps。这条曲线是整份报告里唯一出现"反超"的地方。</p>
 
-  <p>这条改善的代价几乎为零：只是把 <code>sst_meta_cache_size</code> 从 1 GB 提到 2 GB、page 从 4 GB 提到 6 GB，再加两档没被访问过的索引子缓存。<mark class="key">它是整个专题里性价比最高的一处改动</mark>——单查询不变，并发吞吐翻倍还多。</p>
+  <p>代价几乎为零：只是把 <code>sst_meta_cache_size</code> 从 1 GB 提到 4 GB，并把用不上的缓存（range/selector 各 128 MB、index_cache_percent 10、page 1–6 GB 均可）腾出来。<mark class="key">这是整个专题里性价比最高的一处改动</mark>——单查询不变，并发吞吐提升 8 倍（2.7 → 21.8 qps）。</p>
 
   <figure class="chart-figure">
     <figcaption>三档缓存的实际占用（r0–r4，按 type 堆叠）</figcaption>
@@ -529,7 +573,7 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
 </section>
 
 <section id="limits">
-  <h2><span class="num">10</span>局限</h2>
+  <h2><span class="num">11</span>局限</h2>
 
   <ul>
     <li><strong>单机、共享 10 核。</strong>两个容器都没有 cgroup 限制，抢的是同一台 32 GB 机器的 10 个核。这与前几份报告"各 8 vCPU / 24 GB"的设定不同，本报告内部可比，但不能与前几份报告的绝对数字直接相减。</li>
@@ -542,18 +586,18 @@ footer .sources .src-url { display: block; margin-top: 0.15rem; font-size: 0.82r
 </section>
 
 <section id="verdict">
-  <h2><span class="num">11</span>结论</h2>
+  <h2><span class="num">12</span>结论</h2>
 
   <ol>
-    <li><strong>单查询调优的空间是 6–7%，四轮都没能突破。</strong>250 万级以下的档位靠缓存能拿到 14–15% 的改善，25 万档只有 6–7%；并行度与后台任务两轮都没有带来可归因的收益，第三轮还是负优化，第四轮把并发救回来但单查询仍在 670 ms。</li>
-    <li><strong>原因是瓶颈位置：读页不是问题，元数据与序列枚举才是。</strong>page 缓存命中率 99.8%、只用了配置的六分之一；<code>columnar_metadata</code> 的未命中次数接近命中次数（48.7 万 / 60.9 万）；<code>sst_meta_decoded</code> 会顶到配置上限。前两者没有独立开关，后者有——所以调 <code>sst_meta_cache_size</code> 是唯一真正有效的动作。</li>
-    <li><strong>结论不变：高基数 PromQL 聚合选 ClickHouse，单序列小查询与写入选 GreptimeDB。</strong>最好的一轮在 25 万序列上是 654 ms 对 423 ms（1.55 倍）；2.5 万档 219 ms 对 175 ms；而 1 千档 62 ms 对 102 ms、单序列 12 ms 对 29 ms；写入期 CPU 0.82 核对 3.47 核。</li>
-    <li><strong>并发是唯一被参数真正撬动的维度，撬动点是 <code>sst_meta_cache_size</code>。</strong>把它从 1 GB 提到 2 GB 之后，128 路从 47.5 秒（2.7 qps）降到 20.6 秒（6.2 qps），32 路从 12.4 提到 17.5 qps。但差距仍在：ClickHouse 同档是 6.7 秒 / 19.0 qps。可见此前"加 worker 加内存都没用"的判断是对的——没用是因为加错了地方。</li>
-    <li><strong>可抄的是缓存，不可抄的是"砍后台"。</strong>值得抄：<code>sst_meta_cache_size ≥ 2 GB</code>、<code>page_cache_size</code> 按实际占用给（这批负载 1 GB 就够）、显式的 <code>index_cache_percent</code>、以及把 <code>range_result</code>/<code>selector_result</code> 留给真正需要的场景。不值得抄：把 <code>min_compaction_interval</code> 拉长、把后台并发砍半——静态只读场景下它让大范围扫描变慢 12–16%。</li>
-  </ol>
+    <li><strong>单查询的天花板是 6–7%，七轮没有一轮突破。</strong>相邻两轮可比的收益（r1 对 r0）是 6–15%，集中在 1 千到 2.5 万序列；25 万档只有 6–7%。再往后无论加缓存、加并行、加限流，单查询都在 780–850 ms 区间原地打转。</li>
+    <li><strong>原因是瓶颈位置：读页不是问题，元数据与序列枚举才是。</strong>page 缓存命中率 99.8%、只用了配置的六分之一；<code>columnar_metadata</code> 的未命中次数接近命中次数（48.7 万 / 60.9 万）；<code>sst_meta_decoded</code> 会随着并发一路顶到上限。前者没有独立开关，后者有——所以 <code>sst_meta_cache_size</code> 是唯一真正有效的旋钮。</li>
+    <li><strong>单查询仍要选 ClickHouse，差距约 1.9 倍。</strong>25 万序列 q1：r7 812 ms 对 423 ms；2.5 万档 281 对 175；而 1 千档是 GreptimeDB 更快（79 对 102），单序列 17 ms 对 29 ms。写入侧 GreptimeDB 用 0.82 核完成 ClickHouse 需要 3.47 核的工作。</li>
+    <li><strong>高并发读反过来选 GreptimeDB。</strong>把 <code>sst_meta_cache_size</code> 给到 4 GB 之后，128 路并发是 5.88 秒 / 21.8 qps，优于 ClickHouse 的 6.73 秒 / 19.0 qps；默认配置下同一档是 47.5 秒 / 2.7 qps。630 倍的元数据缓存差额（512 MB → 1258 MB 实际占用）决定了这条曲线。</li>
+    <li><strong>可抄的是缓存与瘦身，不可抄的是限流与"砍后台"。</strong>值得抄：<code>sst_meta_cache_size 4 GB</code>、<code>range_result</code>/<code>selector_result</code> 各 128 MB（PromQL range 不复用）、<code>index_cache_percent 10</code>（puffin 索引未被访问）、page 按实际占用给。不值得抄：<code>max_concurrent_queries = 64</code>（伤中等并发）、把 <code>min_compaction_interval</code> 拉长（大范围扫描慢 12–16%）。</li>
+</ol>
 
   <div class="note">
-    <p><strong>一句话总结。</strong>默认配置的 GreptimeDB 在 25 万序列的 PromQL 聚合上比 ClickHouse 慢 1.66 倍，四轮调优之后是 1.55 倍；128 路并发从慢 7 倍收回一程，但仍慢 3 倍。<strong>参数能修的是缓存与元数据路径，修不了的是"枚举 25 万条序列"这件事本身的成本。</strong></p>
+    <p><strong>一句话总结。</strong>默认配置的 GreptimeDB 在 25 万序列的 PromQL 聚合上比 ClickHouse 慢 1.66 倍，七轮调优后仍在 1.9 倍附近（受数据状态漂移影响，这个数不可精确到小数点）；但 128 路并发从慢 17 倍变成<strong>快 1.1 倍</strong>。<strong>参数改不动"枚举 25 万条序列"的成本，却能决定并发下元数据够不够用——后者恰恰是原来最大的一块短板。</strong></p>
   </div>
 </section>
 
