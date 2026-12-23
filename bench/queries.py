@@ -28,18 +28,24 @@ METRIC_TEMPLATE = "avalanche_counter_metric_{i}_0_0_total"
 # 1        one series on one pod
 # 1,000    one pod
 # 25,000   one service (25 pods x 1,000 series)
-# 100,000  four services
-# 250,000  the whole fleet (250 pods x 1,000 series)
+# 100,000  the whole fleet, one metric (100 pods x 1,000 series)
+# 旧版还有一档标称 250,000（matcher 为空），但当时只查 metric_0，实际覆盖与
+# 100,000 档完全相同（全库只有 svc-0..svc-3 四个 service），属于标注错误，已删除。
+# 跨 metric 的 __name__ 正则档位也验证过：GreptimeDB 可执行，但 ClickHouse 的
+# TimeSeries 引擎会报 "Multiple series have the same tags"，两边不可比，故不设。
 SCOPES = {
     1: 'pod="avalanche-0",series_id="0"',
     1000: 'pod="avalanche-0"',
     25000: 'service="svc-0"',
     100000: 'service=~"svc-0|svc-1|svc-2|svc-3"',
-    250000: "",
 }
 
 
 def _select(metric, matcher):
+    # 跨指标档位用 __name__ 正则表达"要哪些指标"，此时不能再拼一个前缀指标名，
+    # 否则会变成 metric_x{__name__=~"..."} 这种自相矛盾的 matcher。
+    if matcher.startswith("__name__"):
+        return "{" + matcher + "}"
     return f"{metric}{{{matcher}}}" if matcher else metric
 
 
@@ -55,10 +61,15 @@ def q2_promql(metric, matcher, window):
 
 def q3_promql(metric, matcher, window):
     """错误率：label_key_6 == '0' 的流量占总流量的比例。"""
-    errors = (
-        f'{metric}{{{matcher},label_key_6="0"}}' if matcher else f'{metric}{{label_key_6="0"}}'
-    )
-    total = _select(metric, matcher)
+    if matcher.startswith("__name__"):
+        errors = "{" + matcher + ',label_key_6="0"}'
+        total = "{" + matcher + "}"
+    elif matcher:
+        errors = f'{metric}{{{matcher},label_key_6="0"}}'
+        total = _select(metric, matcher)
+    else:
+        errors = f'{metric}{{label_key_6="0"}}'
+        total = metric
     return f"sum(rate({errors}[{window}])) / sum(rate({total}[{window}]))"
 
 
@@ -71,9 +82,9 @@ QUERIES = {
 
 # which query runs at which scope, mirroring the article's table
 QUERY_SCOPES = {
-    "q1": [1, 1000, 25000, 100000, 250000],
-    "q2": [100000, 250000],
-    "q3": [250000],
+    "q1": [1, 1000, 25000, 100000],
+    "q2": [100000],
+    "q3": [100000],
 }
 
 

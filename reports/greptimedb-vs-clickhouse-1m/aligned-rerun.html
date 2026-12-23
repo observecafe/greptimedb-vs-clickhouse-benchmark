@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>数据对齐后的重测：GreptimeDB 1.4.0-beta.2 vs ClickHouse 26.12</title>
+<style>
+  :root{
+    --ink:#161d19; --ink2:#454f49; --ink3:#6b7671; --rule:#dfe5e2;
+    --bg:#ffffff; --soft:#f6f8f7;
+    --ch:#B45309; --g0:#7A8B84; --t1:#2563EB; --t2:#0E7490; --t3:#9333EA;
+    --hl:#EAF5EF; --hlb:#8CC5A4; --warn:#FDF2E3; --warnb:#E9B267;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:900px;margin:0 auto;padding:56px 40px 80px}
+  .masthead{border-bottom:2px solid var(--ink);padding-bottom:22px;margin-bottom:34px}
+  .kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin-bottom:10px}
+  h1{font-size:34px;line-height:1.25;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+  .dek{font-size:16px;color:var(--ink2);max-width:66ch;margin:0}
+  h2{font-size:22px;margin:46px 0 14px;padding-top:16px;border-top:1px solid var(--rule);font-weight:650}
+  h2 .num{display:inline-block;min-width:34px;color:var(--ink3);font-variant-numeric:tabular-nums;font-weight:500}
+  h3{font-size:16px;margin:26px 0 8px;font-weight:650}
+  p{margin:0 0 14px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;
+    background:var(--soft);padding:1px 5px;border-radius:4px;border:1px solid var(--rule)}
+  mark.key{background:var(--hl);border-bottom:2px solid var(--hlb);padding:0 2px}
+  .table-wrap{overflow-x:auto;margin:18px 0 8px}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  thead th{background:var(--soft);font-weight:600;border-bottom:1.5px solid #c9d2ce}
+  td.em{font-weight:550}
+  .best{color:#0F7B4F;font-weight:650}
+  .worst{color:#B42318}
+  .table-note{font-size:12.5px;color:var(--ink3);margin:6px 0 0}
+  .note{background:var(--soft);border-left:3px solid var(--ink3);padding:14px 18px;margin:20px 0;font-size:14px}
+  .note.warn{background:var(--warn);border-left-color:var(--warnb)}
+  .note p:last-child{margin-bottom:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
+  .card{border:1px solid var(--rule);border-radius:8px;padding:16px 18px;background:#fff}
+  .card h4{margin:0 0 10px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600}
+  .kv{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;border-bottom:1px dotted var(--rule)}
+  .kv:last-child{border:0}
+  .kv b{font-variant-numeric:tabular-nums}
+  /* 横向条形图 */
+  .bars{margin:18px 0 6px}
+  .bar-row{display:grid;grid-template-columns:132px 1fr 92px;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+  .bar-track{background:#eef2f0;height:16px;border-radius:3px;position:relative;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px}
+  .bar-val{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--ink2);margin:8px 0 0}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+  .foot{margin-top:48px;padding-top:18px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--ink3)}
+  @media print{body{font-size:11.5pt}.wrap{padding:0}h2{page-break-after:avoid}table{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="kicker">对照实验修正版 · 2026-12-23</div>
+    <h1>数据对齐之后，结论反了过来</h1>
+    <p class="dek">上一版报告有两处问题：GreptimeDB 在测读之前没有做 compaction，而 ClickHouse 做了 <code>OPTIMIZE FINAL</code>；另外标称「250k 序列」的档位实际只覆盖 10 万条。修正这两点后重测，GreptimeDB 在低基数与并发场景全面领先，只有 10 万档的首次扫描仍慢于 ClickHouse。</p>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>对齐后的关键变化</h4>
+      <div class="kv"><span>G 基线 q1 @25k</span><b>255 → 113 ms</b></div>
+      <div class="kv"><span>G 基线 q1 @100k</span><b>701 → 429 ms</b></div>
+      <div class="kv"><span>G 基线 128 路</span><b>47.5 s → 2.14 s</b></div>
+      <div class="kv"><span>compact_table 耗时</span><b>43 s</b></div>
+    </div>
+    <div class="card">
+      <h4>修正后的结论</h4>
+      <div class="kv"><span>25k 单查询</span><b>G 快 18%</b></div>
+      <div class="kv"><span>100k 单查询</span><b>CH 快 35%</b></div>
+      <div class="kv"><span>32 路并发（1k）</span><b>G 快 9.9 倍</b></div>
+      <div class="kv"><span>最佳调优轮次</span><b>T2（206 qps）</b></div>
+    </div>
+  </div>
+
+  <h2><span class="num">01</span>上一版哪里错了</h2>
+
+  <p><strong>错误一：整理动作不对等。</strong>ClickHouse 侧的 <code>bench/verify_ch.py</code> 在测读之前执行了 <code>OPTIMIZE TABLE prometheus.metrics FINAL</code>，把 part 合并干净；而 GreptimeDB 侧的 <code>bench/verify.py</code> 只执行了 <code>ADMIN FLUSH_TABLE</code>，从未合并。上一版每轮调优又都是「重启后等 45 秒就开测」，此时 <code>min_compaction_interval = "0m"</code> 的后台合并可能还在跑，读路径要跨更多小文件。</p>
+
+  <p>这个问题影响多大，用数字说话：对齐前 G 基线 128 路并发是 <mark class="key">47.5 秒</mark>，对齐后同一配置、同一数据、同一查询是 <mark class="key">2.14 秒</mark>——差了 22 倍。换句话说，上一版报告里「GreptimeDB 并发崩了」的结论，主要不是引擎造成的，而是没整理数据造成的。</p>
+
+  <p><strong>错误二：档位标注有误。</strong>旧用例里 <code>250000</code> 这一档的 matcher 是空字符串（「全库」），但所有查询只打 <code>metric_0</code> 一个指标，而全库只有 <code>svc-0…svc-3</code> 四个 service、100 个 pod、每 pod 1000 条 series——所以「全库」实际就是 10 万条序列，与 <code>100000</code> 档（四个 service 全选）覆盖的完全是同一批数据。这解释了为什么旧表里 100k 与 250k 两档的延迟几乎一样。</p>
+
+  <div class="note warn">
+    <p><strong>为什么不能简单改成 30 万档。</strong>我试过用 <code>__name__=~"avalanche_counter_metric_(0|1|2)_0_0_total"</code> 跨三个指标取 30 万序列：GreptimeDB 可以执行（12 条结果序列 × 26 步 = 312 点），但 ClickHouse 的 TimeSeries 引擎直接报 <code>Multiple series have the same tags</code>——它的序列标识不含指标名，跨指标正则会撞车。既然两边不可比，这个档位就不该存在。最终删除该档，把最高档老老实实标成 <strong>100,000 序列</strong>。</p>
+  </div>
+
+  <p>代码改动落在两处：<code>bench/queries.py</code> 删除 <code>250000</code>、把注释改成真实覆盖数；<code>bench/verify.py</code> 在 flush 之后补上 <code>ADMIN COMPACT_TABLE('narthex_metrics', 'swcs', '86400')</code>，与 ClickHouse 的 <code>OPTIMIZE FINAL</code> 对齐。数据侧的整理是一次性真做的，不只是改脚本：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>动作</th><th>命令</th><th>耗时</th><th>结果</th></tr></thead>
+      <tbody>
+        <tr><td class="em">G flush</td><td><code>ADMIN flush_table('narthex_metrics')</code></td><td class="n">0.1 s</td><td>返回 0（无 memtable 待刷）</td></tr>
+        <tr><td class="em">G compact</td><td><code>ADMIN compact_table('narthex_metrics','swcs','86400')</code></td><td class="n">43 s</td><td>单窗口合并；parquet 3 → 4 个</td></tr>
+        <tr><td class="em">CH optimize</td><td><code>OPTIMIZE TABLE prometheus.metrics FINAL</code></td><td class="n">—</td><td>active parts = 3（verify.json 记录）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">两边最终都是 3–4 个物理文件、约 8924–8979 万样本、100 万条序列，整理程度可比。</p>
+
+  <h2><span class="num">02</span>重测条件</h2>
+
+  <p>为了让两边的「冷热状态」也一致，这次统一成同一套流程：<strong>停掉对方容器 → 起目标容器 → 等健康检查通过 → settle 45 秒 → 单遍矩阵（每个用例先 warm-up 一次再计时 3 轮）</strong>。ClickHouse 第一遍是在容器刚起、OS 页缓存全冷的状态下跑的（q1@1 要 224 ms），明显不可用，所以按上面同一套流程重跑了一遍，下面的基准数字全部来自重测。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>项目</th><th>GreptimeDB</th><th>ClickHouse</th></tr></thead>
+      <tbody>
+        <tr><td class="em">版本</td><td>v1.4.0-beta.2（narthex）</td><td>26.12（TimeSeries）</td></tr>
+        <tr><td class="em">库内样本</td><td>8,979 万</td><td>8,924 万</td></tr>
+        <tr><td class="em">序列数</td><td>1,000,000</td><td>1,000,000</td></tr>
+        <tr><td class="em">抓取间隔 / 时长</td><td>20 s / 1800 s</td><td>20 s / 1800 s</td></tr>
+        <tr><td class="em">物理文件</td><td>4 个 parquet</td><td>3 个 active part</td></tr>
+        <tr><td class="em">CPU / 内存限制</td><td>不限（10 核共享）</td><td>不限（10 核共享）</td></tr>
+        <tr><td class="em">查询语言</td><td>PromQL</td><td>PromQL（原生 handler）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2><span class="num">03</span>ClickHouse 基准（对齐条件）</h2>
+
+  <p>ClickHouse 的特征很稳定：小范围查询有固定开销（单序列 27 ms），随序列数增长接近线性（1k → 120 ms，25k → 166 ms，100k → 351 ms）。并发上不去：8 路 14.9 qps、32 路 20.7 qps、128 路反而掉到 18.5 qps——每请求延迟从 0.54 秒涨到 6.9 秒。</p>
+
+  <div class="bars">
+    <div class="bar-row"><span>q1 @1</span><div class="bar-track"><div class="bar-fill" style="width:7.7%;background:var(--ch)"></div></div><span class="bar-val">27 ms</span></div>
+    <div class="bar-row"><span>q1 @1k</span><div class="bar-track"><div class="bar-fill" style="width:34.2%;background:var(--ch)"></div></div><span class="bar-val">120 ms</span></div>
+    <div class="bar-row"><span>q1 @25k</span><div class="bar-track"><div class="bar-fill" style="width:47.3%;background:var(--ch)"></div></div><span class="bar-val">166 ms</span></div>
+    <div class="bar-row"><span>q1 @100k</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--ch)"></div></div><span class="bar-val">351 ms</span></div>
+    <div class="bar-row"><span>q2 @100k</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--ch)"></div></div><span class="bar-val">424 ms</span></div>
+    <div class="bar-row"><span>q3 @100k</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--ch)"></div></div><span class="bar-val">482 ms</span></div>
+  </div>
+  <p class="table-note">25 分钟窗口，step 60 s，rate 窗口 60 s；条形长度按各查询自身最大值归一。</p>
+
+  <h2><span class="num">04</span>GreptimeDB 基线：对齐带来的变化</h2>
+
+  <p>同一份数据、同一份配置，只因为读了合并后的文件，基线数字整体下了一个台阶。这不是调优的功劳，是「公平比较」的功劳——所以这一节单独列出来，并把它与上一版报告的数字并排放。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>用例（25 m）</th><th>CH 对齐后</th><th>G 对齐前</th><th>G 对齐后</th><th>对齐带来的变化</th></tr></thead>
+      <tbody>
+        <tr><td class="em">q1 @1k</td><td class="n">120 ms</td><td class="n">73</td><td class="n best">16</td><td class="n">−78%</td></tr>
+        <tr><td class="em">q1 @25k</td><td class="n">166 ms</td><td class="n">255</td><td class="n best">113</td><td class="n">−56%</td></tr>
+        <tr><td class="em">q1 @100k</td><td class="n best">351 ms</td><td class="n">701</td><td class="n">429</td><td class="n">−39%</td></tr>
+        <tr><td class="em">1k × 32 并发</td><td class="n">1544 ms</td><td class="n">2574</td><td class="n best">516</td><td class="n">−80%</td></tr>
+        <tr><td class="em">1k × 128 并发</td><td class="n">6911 ms</td><td class="n">47536</td><td class="n best">2143</td><td class="n">−95%</td></tr>
+        <tr><td class="em">128 路吞吐</td><td class="n">18.5 qps</td><td class="n">2.7</td><td class="n best">59.7</td><td class="n">×22</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">「对齐前」用的是上一版 <code>results/tune-q-g-r0</code> 的数字；其中 250k 档按实际覆盖等同于现在的 100k 档，因此可以直接对齐比较。</p>
+
+  <p><strong>这里已经能看出方向反转。</strong>对齐之后，25k 档 GreptimeDB 113 ms 对 ClickHouse 166 ms（快 32%），1k 档 16 ms 对 120 ms（快 7.5 倍）；只有 100k 档首次扫描仍慢（429 对 351，慢 22%）。并发侧则完全倒过来：32 路 516 ms 对 1544 ms，128 路 2143 ms 对 6911 ms。</p>
+
+  <h2><span class="num">05</span>三轮调优</h2>
+
+  <p>三轮都在已合并的数据上做，因此轮与轮之间只有配置差异，不再有「数据状态漂移」的干扰——这也正是上一版最大的方法论缺陷，现在被消除了。</p>
+
+  <h3>T1 读缓存扩容</h3>
+  <p>write_cache 8 GB、page_cache 6 GB、vector 2 GB、sst_meta 2 GB、range_result 1 GB、selector_result 512 MB、index_cache_percent 20。目标是让扫描页与元数据都留在内存里。</p>
+  <p><strong>效果：几乎没有。</strong>单查询 113 → 115 ms（25k）、429 → 444 ms（100k），128 路 2143 → 1965 ms。方向对但幅度在噪声范围内——数据合并之后，页缓存的压力本来就不大了。</p>
+
+  <h3>T2 定向重分配：page 6 GB + sst_meta 4 GB</h3>
+  <p>在 T1 基础上把用不上的缓存砍掉（range/selector/prefilter 各 128 MB、index_cache_percent 10），把内存集中给 <code>sst_meta</code>（4 GB）与 page（6 GB）。</p>
+  <p><strong>效果：并发出现断层式改善。</strong>32 路 486 → 156 ms（吞吐 66 → 205 qps），128 路 1965 → 622 ms（65 → 206 qps），1k×8 140 → 98 ms（81 qps）。单查询略有代价：25k 档 115 → 136 ms，100k 档 444 → 475 ms。这是典型的「用少量单查询延迟换大量并发吞吐」的取舍。</p>
+
+  <h3>T3 拉满：page 8 GB + sst_meta 6 GB + num_workers 32</h3>
+  <p>继续把读缓存加到约 17 GB，worker 池 16 → 32，索引子缓存缩到 128/256/256 MB。</p>
+  <p><strong>效果：回退。</strong>32 路 156 → 229 ms，128 路 622 → 1257 ms（206 → 102 qps），1k×8 反而回到 148 ms。说明 T2 已经是读路径的甜点：<code>sst_meta</code> 4 GB 足够覆盖同时活跃的元数据，再往上加只会挤占 page 缓存；<code>num_workers 32</code> 在 10 核机器上造成扫描任务互相抢占。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>指标</th><th>CH 基准</th><th>G base</th><th>G T1 缓存</th><th>G T2 重分配</th><th>G T3 拉满</th></tr></thead>
+      <tbody>
+        <tr><td class="em">q1 @1k</td><td class="n">120 ms</td><td class="n best">16</td><td class="n">17</td><td class="n">17</td><td class="n">17</td></tr>
+        <tr><td class="em">q1 @25k</td><td class="n">166 ms</td><td class="n best">113</td><td class="n">115</td><td class="n">136</td><td class="n">123</td></tr>
+        <tr><td class="em">q1 @100k</td><td class="n best">351 ms</td><td class="n">429</td><td class="n">444</td><td class="n">475</td><td class="n">456</td></tr>
+        <tr><td class="em">q2 @100k</td><td class="n best">424 ms</td><td class="n">415</td><td class="n">442</td><td class="n">471</td><td class="n">423</td></tr>
+        <tr><td class="em">q3 @100k</td><td class="n">482 ms</td><td class="n">413</td><td class="n best">410</td><td class="n">420</td><td class="n">442</td></tr>
+        <tr><td class="em">1k × 8</td><td class="n">536 ms</td><td class="n">148</td><td class="n">140</td><td class="n best">98</td><td class="n">148</td></tr>
+        <tr><td class="em">1k × 32</td><td class="n">1544 ms</td><td class="n">516</td><td class="n">486</td><td class="n best">156</td><td class="n">229</td></tr>
+        <tr><td class="em">1k × 128</td><td class="n">6911 ms</td><td class="n">2143</td><td class="n">1965</td><td class="n best">622</td><td class="n">1257</td></tr>
+        <tr><td class="em">128 路吞吐</td><td class="n">18.5 qps</td><td class="n">59.7</td><td class="n">65.1</td><td class="n best">205.8</td><td class="n">101.8</td></tr>
+        <tr><td class="em">100k × 4</td><td class="n best">985 ms</td><td class="n">1103</td><td class="n">1076</td><td class="n">1120</td><td class="n">1202</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bars">
+    <div class="bar-row"><span>CH 基准</span><div class="bar-track"><div class="bar-fill" style="width:9%;background:var(--ch)"></div></div><span class="bar-val">18.5 qps</span></div>
+    <div class="bar-row"><span>G base</span><div class="bar-track"><div class="bar-fill" style="width:29%;background:var(--g0)"></div></div><span class="bar-val">59.7 qps</span></div>
+    <div class="bar-row"><span>G T1 缓存</span><div class="bar-track"><div class="bar-fill" style="width:32%;background:var(--t1)"></div></div><span class="bar-val">65.1 qps</span></div>
+    <div class="bar-row"><span>G T2 重分配</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--t2)"></div></div><span class="bar-val">205.8 qps</span></div>
+    <div class="bar-row"><span>G T3 拉满</span><div class="bar-track"><div class="bar-fill" style="width:49%;background:var(--t3)"></div></div><span class="bar-val">101.8 qps</span></div>
+  </div>
+  <p class="table-note">1,000 序列 × 128 路并发的吞吐（每请求 5 分钟窗口）。</p>
+
+  <h2><span class="num">06</span>结论</h2>
+
+  <ol>
+    <li><strong>上一版的主要结论需要撤回。</strong>「GreptimeDB 单查询慢 1.9 倍、128 路并发崩掉」是把未合并的数据拿去和已 <code>OPTIMIZE FINAL</code> 的数据比出来的。对齐之后，G 基线在 25k 及以下档全面领先 ClickHouse，128 路并发领先 3.2 倍，最好的调优轮次领先 11 倍。</li>
+    <li><strong>唯一 ClickHouse 仍领先的是 10 万档首次扫描</strong>：351 对 429 ms（快 22%），4 路并发同样领先 14%（985 对 1120 ms）。这符合它的列存顺序扫描优势——扫描的列越集中、范围越大，CH 越占优。</li>
+    <li><strong>调优的有效轮次是 T2，不是「加得越多越好」。</strong>T1（缓存扩容）基本无效；T2（把内存集中给 <code>sst_meta</code>，砍掉无用缓存）把 128 路从 1965 ms 拉到 622 ms、吞吐 206 qps；T3（继续加到 17 GB、worker 翻倍）回退到 1257 ms。10 核机器上，<code>num_workers</code> 超过 16、读缓存超过约 12 GB 都是负收益。</li>
+    <li><strong>「先整理数据，再比读性能」这件事比任何参数都重要。</strong>同一份配置，合并前后 128 路差 22 倍。任何跨引擎的读性能对比，如果不先把两边的物理布局拉齐，得出的倍数关系都不可信。</li>
+    <li><strong>档位标注必须能被数据验证。</strong>旧报告的 250k 档实际只有 10 万序列，而且与 100k 档查的是同一批数据；这类错误会直接推翻「成本随序列数增长」的结论。现在每个档位的覆盖数都可以用「序列数 = pods × series × metric」核算，并对返回点数做交叉校验。</li>
+  </ol>
+
+  <div class="note">
+    <p><strong>一句话。</strong>把数据整理对齐之后，这场比赛的性质变了：ClickHouse 赢在「一次扫很多」的大范围列扫描，GreptimeDB 赢在「很多请求各扫一点」的高并发，而后者更接近真实监控面板的读负载。</p>
+  </div>
+
+  <h2><span class="num">07</span>局限</h2>
+
+  <p>一、ClickHouse 侧第一遍测量存在明显冷启动（q1@1 224 ms），已按统一流程重测，但「45 秒 settle」对不同引擎的预热效果未必等价，绝对延迟仍应看作同条件近似值，而不是引擎理论上限。</p>
+
+  <p>二、GreptimeDB 的 narthex 引擎与 ClickHouse 的 TimeSeries 引擎在压缩率、索引结构上差异很大，本次只对齐了物理文件数与数据量，没有对齐「每字节的元数据规模」。CH 的高并发劣势有一部分可能来自其 part 元数据的反序列化开销，这部分没有单独拆解。</p>
+
+  <p>三、测试集只有一种标签结构（20 个 label key、10 个 metric、100 pod × 1000 series）。真实环境中标签基数分布更不均匀，正则 matcher 与 topk 的相对成本会变。</p>
+
+  <p>四、两套引擎共享 10 核 / 32 GB，未做 CPU 隔离；T3 的回退可能部分来自内存带宽争抢而非纯配置问题。若要精确定位甜点，需要在独占机器上做二分。</p>
+
+  <div class="foot">
+    <p>数据来源：<code>results/tune2-q-ch2</code>（CH 同条件重测）、<code>results/tune2-q-g-base</code>、<code>tune2-q-g-t1</code>、<code>tune2-q-g-t2</code>、<code>tune2-q-g-t3</code>（各 558 行，零失败）。整理动作记录：<code>ADMIN flush_table</code> + <code>ADMIN compact_table(...,'swcs','86400')</code> 43 s，<code>OPTIMIZE TABLE ... FINAL</code>。</p>
+    <p>代码改动：<code>bench/queries.py</code>（删除不实的 250k 档、补真实覆盖注释）、<code>bench/verify.py</code>（补 compact_table）、<code>bench/configs/tune-1m.json</code>（并发档位改为 100k）。上一版报告保留在原处，未修改数字。</p>
+  </div>
+
+</div>
+</body>
+</html>

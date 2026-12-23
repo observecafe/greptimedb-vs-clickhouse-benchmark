@@ -1,0 +1,62 @@
+# 第三轮：把读路径内存拉满，验证是否还有第三段收益
+#
+# 前两轮（T1 缓存扩容、T2 page 6G + sst_meta 4G）已经把 128 路并发从 47 秒
+# 拉到 6 秒级。这一轮在 T2 基础上继续加压：
+#   * page 6G -> 8G、sst_meta 4G -> 6G（宿主 32 GB，总读缓存约 17 GB，留足余量）
+#   * num_workers 16 -> 32（T2 的 16 已够，这里验证再翻倍是否有边际）
+#   * 索引子缓存缩小（metadata 128M / content 256M / result 256M）——PromQL
+#     路径几乎不碰 puffin，把这块内存让给 sst_meta 更划算
+#
+# 若这一轮与 T2 无差异，结论就是"T2 已是读路径的最优资源分配"。
+
+[storage]
+data_home = "/data/greptimedb"
+type = "File"
+
+[http]
+addr = "0.0.0.0:4000"
+
+[grpc]
+bind_addr = "0.0.0.0:4001"
+server_addr = "0.0.0.0:4001"
+
+[mysql]
+addr = "0.0.0.0:4002"
+
+[logging]
+level = "info"
+
+[query]
+memory_pool_size = "0"
+
+[[region_engine]]
+[region_engine.mito]
+num_workers = 32
+scan_memory_limit = "12GB"
+scan_memory_mode = "basic"
+global_write_buffer_size = "4GB"
+global_write_buffer_reject_size = "8GB"
+preload_index_cache = true
+min_compaction_interval = "0m"
+write_cache_size = "8GB"
+page_cache_size = "8GB"
+vector_cache_size = "2GB"
+sst_meta_cache_size = "6GB"
+prefilter_result_cache_size = "128MB"
+range_result_cache_size = "128MB"
+selector_result_cache_size = "128MB"
+manifest_cache_size = "256MB"
+index_cache_percent = 10
+max_background_flushes = 4
+max_background_compactions = 4
+max_background_purges = 4
+
+[region_engine.mito.inverted_index]
+create_on_flush = "auto"
+create_on_compaction = "auto"
+apply_on_query = "auto"
+
+[region_engine.mito.index]
+metadata_cache_size = "128MB"
+content_cache_size = "256MB"
+result_cache_size = "256MB"

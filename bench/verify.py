@@ -80,6 +80,14 @@ def main():
         client.sql(f"ADMIN FLUSH_TABLE('{count_target}')")
     except Exception as exc:  # noqa: BLE001 - storage numbers must not block the run
         print(f"[verify] flush skipped: {exc}")
+    # 与 ClickHouse 侧 verify_ch.py 的 OPTIMIZE TABLE ... FINAL 对齐：把 SST 合并到
+    # 同一个窗口之后再测读，否则"CH 已整理、G 仍带碎片"会让读性能对比不公平。
+    try:
+        t0 = time.time()
+        client.sql(f"ADMIN COMPACT_TABLE('{count_target}', 'swcs', '86400')")
+        print(f"[verify] compact_table {count_target} took {time.time() - t0:.0f}s")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[verify] compact skipped: {exc}")
     time.sleep(5)
 
     # Slice counting: a 24-hour run at 1.67M samples/s holds 144B rows, and a

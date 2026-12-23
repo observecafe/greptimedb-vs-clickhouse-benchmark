@@ -97,13 +97,13 @@
       },
       {
         "query": "q1",
-        "scope_series": 250000,
+        "scope_series": 100000,
         "copies": 1,
         "rounds": 3
       },
       {
         "query": "q1",
-        "scope_series": 250000,
+        "scope_series": 100000,
         "copies": 4,
         "rounds": 3
       }
