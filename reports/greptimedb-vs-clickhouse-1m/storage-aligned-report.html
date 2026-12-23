@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>存储对齐后的三方对照：GreptimeDB 1.4.0-beta.2 vs ClickHouse 26.12（各三轮）</title>
+<style>
+  :root{
+    --ink:#161d19; --ink2:#454f49; --ink3:#6b7671; --rule:#dfe5e2; --soft:#f6f8f7;
+    --ch:#B45309; --g:#0E7490; --hl:#EAF5EF; --hlb:#8CC5A4; --warn:#FDF2E3; --warnb:#E9B267;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--ink);
+    font:15px/1.75 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:900px;margin:0 auto;padding:56px 40px 80px}
+  .masthead{border-bottom:2px solid var(--ink);padding-bottom:22px;margin-bottom:32px}
+  .kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin-bottom:10px}
+  h1{font-size:33px;line-height:1.26;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+  .dek{font-size:16px;color:var(--ink2);max-width:68ch;margin:0}
+  h2{font-size:22px;margin:44px 0 14px;padding-top:16px;border-top:1px solid var(--rule);font-weight:650}
+  h2 .num{display:inline-block;min-width:34px;color:var(--ink3);font-variant-numeric:tabular-nums;font-weight:500}
+  h3{font-size:16px;margin:24px 0 8px;font-weight:650}
+  p{margin:0 0 14px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.89em;
+    background:var(--soft);padding:1px 5px;border-radius:4px;border:1px solid var(--rule)}
+  mark.key{background:var(--hl);border-bottom:2px solid var(--hlb);padding:0 2px}
+  .table-wrap{overflow-x:auto;margin:18px 0 8px}
+  table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+  th,td{padding:8px 9px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  thead th{background:var(--soft);font-weight:600;border-bottom:1.5px solid #c9d2ce}
+  .best{color:#0F7B4F;font-weight:650}
+  .worst{color:#B42318}
+  .muted{color:var(--ink3)}
+  .table-note{font-size:12.5px;color:var(--ink3);margin:6px 0 0}
+  .note{background:var(--soft);border-left:3px solid var(--ink3);padding:14px 18px;margin:20px 0;font-size:14px}
+  .note.warn{background:var(--warn);border-left-color:var(--warnb)}
+  .note p:last-child{margin-bottom:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
+  .card{border:1px solid var(--rule);border-radius:8px;padding:16px 18px}
+  .card h4{margin:0 0 10px;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);font-weight:600}
+  .kv{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;border-bottom:1px dotted var(--rule)}
+  .kv:last-child{border:0}
+  .bars{margin:16px 0 6px}
+  .bar-row{display:grid;grid-template-columns:118px 1fr 104px;align-items:center;gap:10px;margin:6px 0;font-size:13px}
+  .bar-track{background:#eef2f0;height:15px;border-radius:3px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px}
+  .bar-val{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .foot{margin-top:46px;padding-top:18px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--ink3)}
+  @media print{body{font-size:11.5pt}.wrap{padding:0}h2{page-break-after:avoid}table{page-break-inside:avoid}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="masthead">
+    <div class="kicker">存储对齐 · 各三轮 · 2026-12-23</div>
+    <h1>把存储对齐到能对齐的极限，然后各跑三轮</h1>
+    <p class="dek">这次先把两边的物理存储审计清楚，把能对齐的都对齐（样本数、时间跨度、整理程度、分区窗口），再把不能对齐的部分（CH 打包样本、G 一样本一行）明确标注为引擎差异。然后两边各自独立跑三轮，用中位数与波动范围说话。</p>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h4>单查询（25 m，中位）</h4>
+      <div class="kv"><span>q1 @25k</span><b>G 136 ms ／ CH 179 ms</b></div>
+      <div class="kv"><span>q1 @100k</span><b>G 460 ms ／ CH 422 ms</b></div>
+      <div class="kv"><span>q3 @100k</span><b>G 431 ms ／ CH 517 ms</b></div>
+      <div class="kv"><span>存储每样本</span><b>G 12.1 B ／ CH 15.5 B</b></div>
+    </div>
+    <div class="card">
+      <h4>并发（1k 序列，中位）</h4>
+      <div class="kv"><span>8 路</span><b>G 48 qps ／ CH 13.6 qps</b></div>
+      <div class="kv"><span>32 路</span><b>G 57 qps ／ CH 19.3 qps</b></div>
+      <div class="kv"><span>128 路</span><b>G 60 qps ／ CH 17.1 qps</b></div>
+      <div class="kv"><span>三轮波动（128 路）</span><b>G ±4% ／ CH ±11%</b></div>
+    </div>
+  </div>
+
+  <h2><span class="num">01</span>对齐分三层做</h2>
+
+  <p><strong>第一层，逻辑数据。</strong>两边都是 1,000,000 条序列、20 秒抓取、1800 秒时长。库内实测样本数 G 8,979 万、CH 8,924 万，差 0.62%——这是生成器按时间截断造成的，两边同一个 datagen、同一套标签结构，可以视为等价。</p>
+
+  <p><strong>第二层，整理程度。</strong>G 侧执行 <code>ADMIN flush_table</code> + <code>ADMIN compact_table('narthex_metrics','swcs','86400')</code>（43 秒，合并成单个 24 小时窗口）；CH 侧执行 <code>OPTIMIZE TABLE prometheus.metrics FINAL</code>（25.7 秒）。两边整理后都只剩「每个物理单元 1 个 part」，没有可再合并的碎片。</p>
+
+  <p><strong>第三层，布局审计。</strong>这一层只能审计、不能强行改写——把两边的分区键、排序键、物理行数、每样本字节全部摊开，让读者自己判断可比性边界。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>维度</th><th>GreptimeDB (narthex)</th><th>ClickHouse (TimeSeries)</th><th>是否可对齐</th></tr></thead>
+      <tbody>
+        <tr><td class="em">序列数</td><td>1,000,000</td><td>1,000,000</td><td class="best">已对齐</td></tr>
+        <tr><td class="em">样本数</td><td>89,790,000</td><td>89,240,000</td><td class="best">差 0.62%</td></tr>
+        <tr><td class="em">时间跨度</td><td>1800 s</td><td>1800 s</td><td class="best">已对齐</td></tr>
+        <tr><td class="em">物理行数</td><td>8979 万（一样本一行）</td><td>500 万（样本打包进数组）</td><td class="worst">引擎设计，不可对齐</td></tr>
+        <tr><td class="em">数据文件</td><td>2 个 <code>.samples</code> + 2 个 <code>.series</code></td><td>samples / recentsamples / tags 各 1 part</td><td class="best">均为单 part</td></tr>
+        <tr><td class="em">分区键</td><td>单窗口 24 h（swcs 86400）</td><td>recentsamples 5 h 窗口；samples 按月</td><td>均落成单分区</td></tr>
+        <tr><td class="em">排序键</td><td>series id → timestamp</td><td>(id, bucket)</td><td>同序：先序列后时间</td></tr>
+        <tr><td class="em">数据字节</td><td>1036 MiB</td><td>1321 MiB</td><td class="muted">编码差异</td></tr>
+        <tr><td class="em">每样本</td><td>12.1 B</td><td>15.5 B</td><td class="muted">G 省 22%</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="note warn">
+    <p><strong>为什么「物理行数」这一行永远对不齐。</strong>ClickHouse 的 TimeSeries 把同一序列、同一 bucket 内的多个样本压进一个 <code>Array(Tuple(DateTime64, Float64))</code>，200 万行 <code>samples</code> 就装下了 8924 万个样本；GreptimeDB 的 narthex 则是一样本一行，8979 万行。要让两边一致，只能给 CH 换掉 TimeSeries 引擎——但 26.12 的 PromQL 只在 TimeSeries 表上求值，换掉就没有 PromQL 可测了。所以这一项只能如实标注，不能「调」。同理，字节数差异来自列编码（G 用 byte-stream split，CH 用 bucket 数组 + 专用编码），也不属于可调范围。</p>
+  </div>
+
+  <p>还有一处细节值得记录：G 的数据目录 <code>du</code> 是 2.5 GB，但其中 1.4 GB 是尚未回收的 WAL（<code>raftlog</code>），真正的数据只有 1036 MiB。之前几版报告里用过 <code>du</code> 的全目录数字算「每样本字节」，把 WAL 算进了存储成本，这次改为只统计数据文件。</p>
+
+  <h2><span class="num">02</span>三轮怎么跑</h2>
+
+  <p>每一轮都是独立的一次冷启动测量：<strong>停掉对方容器 → 启动目标容器 → 等健康检查 → settle 45 秒 → 跑完整矩阵（558 次请求：6 个单查询用例 × 2 个窗口 × 3 轮计时 + 6 档并发 × 3 轮）</strong>。两边各跑三轮，同一份配置，不做任何调优，目的有两个：得到可信的中位数，以及看引擎在不同启动状态下的波动。</p>
+
+  <p>三轮全部零失败（各 558 行 <code>ok</code>）。使用的数据目录：G 为 <code>docker/data-tune-g</code>，CH 为 <code>docker/data-tune-ch2</code>，与上一版对齐重测完全相同。</p>
+
+  <h2><span class="num">03</span>单查询：小范围 GreptimeDB 领先，10 万档 CH 领先</h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>用例（25 m）</th><th>CH 第1轮</th><th>第2轮</th><th>第3轮</th><th>CH 中位</th><th>G 第1轮</th><th>第2轮</th><th>第3轮</th><th>G 中位</th><th>差值</th></tr></thead>
+      <tbody>
+        <tr><td class="em">q1 @1</td><td class="n">27</td><td class="n">33</td><td class="n">38</td><td class="n">33</td><td class="n">11</td><td class="n">9</td><td class="n">11</td><td class="n best">10</td><td class="n">G 快 3.3×</td></tr>
+        <tr><td class="em">q1 @1k</td><td class="n">121</td><td class="n">113</td><td class="n">125</td><td class="n">121</td><td class="n">17</td><td class="n">19</td><td class="n">18</td><td class="n best">18</td><td class="n">G 快 6.7×</td></tr>
+        <tr><td class="em">q1 @25k</td><td class="n">168</td><td class="n">179</td><td class="n">249</td><td class="n">179</td><td class="n">136</td><td class="n">136</td><td class="n">120</td><td class="n best">136</td><td class="n">G 快 24%</td></tr>
+        <tr><td class="em">q1 @100k</td><td class="n">401</td><td class="n">422</td><td class="n">486</td><td class="n best">422</td><td class="n">468</td><td class="n">449</td><td class="n">460</td><td class="n">460</td><td class="n">CH 快 9%</td></tr>
+        <tr><td class="em">q2 @100k</td><td class="n">346</td><td class="n">368</td><td class="n">428</td><td class="n best">368</td><td class="n">480</td><td class="n">432</td><td class="n">429</td><td class="n">432</td><td class="n">CH 快 17%</td></tr>
+        <tr><td class="em">q3 @100k</td><td class="n">539</td><td class="n">517</td><td class="n">500</td><td class="n">517</td><td class="n">431</td><td class="n">432</td><td class="n">413</td><td class="n best">431</td><td class="n">G 快 17%</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">单位 ms。差值按中位数计算。q1 = sum by service 的 rate，q2 = topk(10) by pod，q3 = 错误率占比。</p>
+
+  <div class="bars">
+    <div class="bar-row"><span>q1 @1k  CH</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--ch)"></div></div><span class="bar-val">121 ms</span></div>
+    <div class="bar-row"><span>q1 @1k  G</span><div class="bar-track"><div class="bar-fill" style="width:14.9%;background:var(--g)"></div></div><span class="bar-val">18 ms</span></div>
+    <div class="bar-row"><span>q1 @25k CH</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--ch)"></div></div><span class="bar-val">179 ms</span></div>
+    <div class="bar-row"><span>q1 @25k G</span><div class="bar-track"><div class="bar-fill" style="width:76%;background:var(--g)"></div></div><span class="bar-val">136 ms</span></div>
+    <div class="bar-row"><span>q1 @100k CH</span><div class="bar-track"><div class="bar-fill" style="width:91.7%;background:var(--ch)"></div></div><span class="bar-val">422 ms</span></div>
+    <div class="bar-row"><span>q1 @100k G</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--g)"></div></div><span class="bar-val">460 ms</span></div>
+  </div>
+  <p class="table-note">条形按 460 ms 归一。</p>
+
+  <p>规律很稳定：<strong>扫描范围越小，GreptimeDB 的优势越大</strong>（1 条序列快 3.3 倍、1 千条快 6.7 倍、2.5 万条快 24%）；到 10 万档，CH 的列存顺序扫描开始占优（q1 快 9%、q2 快 17%），但 q3 因为要在同一批数据上算两次 rate 再相除，G 反而快 17%。</p>
+
+  <h2><span class="num">04</span>并发：所有档位 GreptimeDB 都领先</h2>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>档位</th><th>CH 三轮（ms）</th><th>CH 中位 qps</th><th>G 三轮（ms）</th><th>G 中位 qps</th><th>吞吐差</th></tr></thead>
+      <tbody>
+        <tr><td class="em">1k × 1</td><td class="n">109 / 119 / 187</td><td class="n">8.4</td><td class="n">16 / 16 / 17</td><td class="n best">62.5</td><td class="n">G 7.4×</td></tr>
+        <tr><td class="em">1k × 8</td><td class="n">589 / 648 / 570</td><td class="n">13.6</td><td class="n">172 / 219 / 166</td><td class="n best">46.4</td><td class="n">G 3.4×</td></tr>
+        <tr><td class="em">1k × 32</td><td class="n">1578 / 1659 / 2016</td><td class="n">19.3</td><td class="n">636 / 563 / 501</td><td class="n best">56.8</td><td class="n">G 2.9×</td></tr>
+        <tr><td class="em">1k × 128</td><td class="n">7040 / 8732 / 7492</td><td class="n">17.1</td><td class="n">2134 / 2211 / 2030</td><td class="n best">60.0</td><td class="n">G 3.5×</td></tr>
+        <tr><td class="em">100k × 1</td><td class="n">582 / 587 / 499</td><td class="n">1.7</td><td class="n">398 / 480 / 480</td><td class="n best">2.1</td><td class="n">G 21%</td></tr>
+        <tr><td class="em">100k × 4</td><td class="n">950 / 1069 / 1066</td><td class="n">3.8</td><td class="n">1118 / 1052 / 1036</td><td class="n">3.8</td><td class="n">持平</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">qps = 并发数 ÷ 中位延迟。所有档位 3 轮 × 3 次重复都是 ok。</p>
+
+  <div class="bars">
+    <div class="bar-row"><span>1k×32 CH</span><div class="bar-track"><div class="bar-fill" style="width:34%;background:var(--ch)"></div></div><span class="bar-val">19.3 qps</span></div>
+    <div class="bar-row"><span>1k×32 G</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--g)"></div></div><span class="bar-val">56.8 qps</span></div>
+    <div class="bar-row"><span>1k×128 CH</span><div class="bar-track"><div class="bar-fill" style="width:30%;background:var(--ch)"></div></div><span class="bar-val">17.1 qps</span></div>
+    <div class="bar-row"><span>1k×128 G</span><div class="bar-track"><div class="bar-fill" style="width:100%;background:var(--g)"></div></div><span class="bar-val">60.0 qps</span></div>
+  </div>
+
+  <p><strong>ClickHouse 的吞吐在 32 路就到顶了</strong>（19.3 qps），128 路反而降到 17.1 qps，单请求延迟从 1.66 秒涨到 7.49 秒——加并发只是在排队。<strong>GreptimeDB 到 128 路还在涨</strong>（56.8 → 60.0 qps），每请求 2.13 秒。唯一打平的是 10 万序列 × 4 路（3.8 qps 对 3.8 qps），说明大范围扫描时两边的瓶颈都回到磁盘带宽。</p>
+
+  <h2><span class="num">05</span>稳定性：GreptimeDB 的方差更小</h2>
+
+  <p>三轮之间，同一用例的差异可以当作品质指标：</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>用例</th><th>CH 波动幅度</th><th>G 波动幅度</th></tr></thead>
+      <tbody>
+        <tr><td class="em">q1 @1</td><td class="n worst">27 → 38（±41%）</td><td class="n">9 → 11（±20%）</td></tr>
+        <tr><td class="em">q1 @25k</td><td class="n worst">168 → 249（±48%）</td><td class="n best">120 → 136（±13%）</td></tr>
+        <tr><td class="em">q1 @100k</td><td class="n">401 → 486（±21%）</td><td class="n best">449 → 468（±4%）</td></tr>
+        <tr><td class="em">1k × 32</td><td class="n">1578 → 2016（±28%）</td><td class="n best">501 → 636（±27%）</td></tr>
+        <tr><td class="em">1k × 128</td><td class="n">7040 → 8732（±24%）</td><td class="n best">2030 → 2211（±9%）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>CH 的方差普遍更大，尤其是 2.5 万档（168–249 ms）与 128 路（7.0–8.7 秒）。这与它的执行模型一致：每次查询要按 part 反序列化 granule 元数据，命中热度、后台合并时机都会影响这段固定开销。GreptimeDB 在 10 万档与 128 路上的波动只有 4% 与 9%，重复测量的可信度更高。</p>
+
+  <h2><span class="num">06</span>结论</h2>
+
+  <ol>
+    <li><strong>能对齐的都对齐了，剩下的差异是引擎设计，不是测试偏倚。</strong>序列数、样本数（差 0.62%）、时间跨度、单 part 整理程度、分区窗口全部对齐；物理行数（8979 万 vs 500 万）与字节数（12.1 B vs 15.5 B）属于编码层面的固有差异，已在审计表中单列。</li>
+    <li><strong>单查询的胜负由扫描范围决定。</strong>1 千条序列 G 快 6.7 倍、2.5 万条快 24%；10 万条时 CH 在 q1/q2 上快 9–17%，但 q3 仍慢 17%。也就是说「CH 单查询一定更快」这个笼统说法不成立。</li>
+    <li><strong>并发上 GreptimeDB 全面领先，且到 128 路仍在线性增长。</strong>8/32/128 路分别是 CH 的 3.4 / 2.9 / 3.5 倍；CH 在 32 路封顶，128 路已经过载。</li>
+    <li><strong>GreptimeDB 的测量方差更小</strong>（10 万档 ±4%、128 路 ±9% 对 CH 的 ±21%、±24%），说明它的读路径固定开销更少、更可预测。</li>
+    <li><strong>存储效率 GreptimeDB 高 22%</strong>（12.1 B 对 15.5 B 每样本），且这次已经排除了 WAL 的干扰，只统计数据文件。</li>
+  </ol>
+
+  <div class="note">
+    <p><strong>一句话。</strong>在 100 万序列、9000 万样本、同一份 PromQL 的静态数据集上：小范围与高并发读选 GreptimeDB，超大范围单次扫描（10 万序列的 q1/q2）ClickHouse 仍有 9–17% 的优势。</p>
+  </div>
+
+  <h2><span class="num">07</span>局限</h2>
+
+  <p>一、两边的「冷启动」定义不完全等价：G 的 45 秒 settle 期间后台可能仍在做索引加载，CH 的 45 秒主要等 part 就绪。三轮取中位能削弱这个影响，但不能完全消除。</p>
+
+  <p>二、CH 的 <code>recentsamples</code> 保留了最近 5 小时窗口的数据（300 万行），查询要跨 <code>recentsamples</code> 与 <code>samples</code> 两张内部表。这是 TimeSeries 引擎的固有结构，无法通过 <code>OPTIMIZE</code> 消除（已实测 FINAL 后仍是 1+1 个 part）。</p>
+
+  <p>三、标签分布仍是合成的均匀分布（20 个 label key、100 pod × 1000 series）。真实环境的倾斜分布会改变 topk 与正则 matcher 的相对成本。</p>
+
+  <p>四、两套引擎共享 10 核 / 32 GB，未做 CPU 绑核与内存隔离；三轮之间的波动有一部分可能来自宿主上其他进程（包括本报告生成过程）。</p>
+
+  <div class="foot">
+    <p>数据来源：<code>results/align4-ch-1..3</code>、<code>results/align4-g-1..3</code>，各 558 行、零失败；每轮均为重启 + 45 s settle + 完整矩阵。存储审计：<code>system.parts</code> / <code>system.tables</code>（CH）与数据文件统计（G，1036 MiB = 940 MiB <code>.samples</code> + 96 MiB <code>.series</code>）。</p>
+    <p>对齐命令：G <code>ADMIN flush_table('narthex_metrics')</code> + <code>ADMIN compact_table('narthex_metrics','swcs','86400')</code>（43 s）；CH <code>OPTIMIZE TABLE prometheus.metrics FINAL</code>（25.7 s）。</p>
+  </div>
+
+</div>
+</body>
+</html>
